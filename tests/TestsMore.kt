@@ -20,6 +20,7 @@ fun registerMore() {
     registerLoop()
     registerData()
     registerReleases()
+    registerStormTests()
     registerModels()
 }
 

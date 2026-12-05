@@ -163,6 +163,8 @@ object Time {
 
     fun iso(ms: Long): String = fmt("yyyy-MM-dd HH:mm:ss'Z'").format(java.util.Date(ms))
     fun hmsZ(ms: Long): String = fmt("HH:mm:ss'Z'").format(java.util.Date(ms))
+    /** [ms] formatted in UTC with a pattern ("yyyy_MM_dd"). */
+    fun fmtUtc(ms: Long, pattern: String): String = fmt(pattern).format(java.util.Date(ms))
     fun hmZ(ms: Long): String = fmt("HH:mm'Z'").format(java.util.Date(ms))
     fun isoMinute(ms: Long): String = fmt("yyyy-MM-dd'T'HH:mm'Z'").format(java.util.Date(ms))
     fun local(ms: Long, pattern: String = "h:mm a"): String =

@@ -32,14 +32,14 @@ object SheetsWx {
     class Preset(val id: String, val label: String, val tip: String, val on: List<String>, val off: List<String>, val ptype: Boolean)
 
     val PRESETS = listOf(
-        Preset("severe", "Severe", "Warnings, watches, storm reports, the SPC outlook and discussions",
-            listOf("warnings", "reports", "outlook", "mcd"), listOf("freezing", "snowfall", "rainfall", "tropical", "tropical_models", "tropical_outlook", "buoys"), false),
+        Preset("severe", "Severe", "Warnings, watches, storm tracks, storm reports, the SPC outlook and discussions",
+            listOf("warnings", "reports", "outlook", "mcd", "storm_tracks"), listOf("freezing", "snowfall", "rainfall", "tropical", "tropical_models", "tropical_outlook", "buoys"), false),
         Preset("winter", "Winter", "Precipitation type on the radar, the freezing line, winter warnings and advisories, snow and ice reports",
-            listOf("warnings", "reports", "mcd", "freezing"), listOf("outlook", "rainfall", "tropical", "tropical_models", "tropical_outlook", "buoys"), true),
+            listOf("warnings", "reports", "mcd", "freezing"), listOf("outlook", "storm_tracks", "rainfall", "tropical", "tropical_models", "tropical_outlook", "buoys"), true),
         Preset("tropical", "Tropical", "Hurricanes: cones, tracks, wind fields, model tracks, the outlook, buoys, hurricane and storm surge warnings",
             listOf("warnings", "reports", "tropical", "tropical_wind", "tropical_outlook", "tropical_models", "buoys"), listOf("outlook", "mcd", "freezing", "snowfall"), false),
         Preset("clean", "Clean", "Just the radar, the map and warnings",
-            listOf("warnings"), listOf("reports", "outlook", "mcd", "chasers", "freezing", "snowfall", "rainfall", "tropical", "tropical_models", "tropical_outlook", "buoys"), false),
+            listOf("warnings"), listOf("reports", "outlook", "mcd", "chasers", "storm_tracks", "freezing", "snowfall", "rainfall", "tropical", "tropical_models", "tropical_outlook", "buoys"), false),
     )
 
     fun applyPreset(a: MainActivity, ps: Preset) {
@@ -174,6 +174,9 @@ object SheetsWx {
             warnRow(a, c, "flood", "Flash flood")
             warnRow(a, c, "watch", "Tornado & severe watches")
             warnRow(a, c, "other", "Other", "Extreme wind, marine, snow squall, dust storm, special statements")
+        }
+        section(a, col, "sev_tracks", "Storm tracks") { c ->
+            layerRow(a, c, "storm_tracks", "Storm tracks", "Where each storm is headed, from the NWS storm cell tracking. Strong storms get a cone with times every 15 minutes – tap one for the towns in its path.")
         }
         section(a, col, "sev_reports", "Storm reports & chasers") { c ->
             layerRow(a, c, "reports", "Storm reports", "NWS and Spotter Network reports. Tap one to read it.")

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.12.0 – 2026-12-05
+
+**Storm track cones, automatically, and a cleaner map.**
+
+* Storm tracks: every strong storm (50 dBZ or more) gets a cone showing where it's headed over the next hour – a
+  widening fan with a centre line, a cross line every quarter hour with the clock time, and the storm's past track.
+  Weaker cells get a thin line. They come from the NWS storm cell tracking (Level III NST) for the scan on screen,
+  and follow the loop. On by default; the switch is on the Severe page (⋯ → Severe · Winter · Tropical).
+* Tap a storm (or its cone's centre line) for its card: speed and heading ("25 mph 43° NE"), how strong it is, and
+  the towns in its path with how many minutes until it gets there.
+* The storm track tool draws the same cone (in yellow), and lists the towns inside it.
+* The label in the corner of each radar panel (radar, product, tilt, time) is gone – the top bar already shows it.
+  A short note still appears while a panel is loading or scanning. Model maps keep theirs.
+
 ## 1.11.1 – 2026-11-25
 
 **Precipitation type shows snow where it's snowing.**

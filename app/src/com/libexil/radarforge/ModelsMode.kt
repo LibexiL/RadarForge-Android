@@ -340,7 +340,7 @@ class ModelsMode(private val a: MainActivity) {
             val thePic = pic
             infos.add(OverlayView.PanelInfo(com.libexil.radarforge.core.Product.REF, null, refTable, title, sub, note,
                 legend = legend, readout = { km -> readout(fd, thePic, km) }, barbs = pic?.barbs, barbProj = g?.proj,
-                labels = pic?.labels ?: emptyList()))
+                labels = pic?.labels ?: emptyList(), labelled = true))
         }
         a.renderer.scene = Scene(C.mapBg, C.mapGap, layers, emptyList(), panels, emptyList())
         a.overlay.panels = infos

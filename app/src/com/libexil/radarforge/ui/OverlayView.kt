@@ -23,6 +23,7 @@ import com.libexil.radarforge.core.Measure
 import com.libexil.radarforge.core.MesoDiscussion
 import com.libexil.radarforge.core.Product
 import com.libexil.radarforge.core.ProjectedCities
+import com.libexil.radarforge.core.StormCone
 import com.libexil.radarforge.core.Site
 import com.libexil.radarforge.core.StormReport
 import com.libexil.radarforge.core.Time
@@ -80,6 +81,8 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         val barbProj: Geo.Aeqd? = null,
         /** Model maps: contour labels (km positions). */
         val labels: List<MapLabel> = emptyList(),
+        /** Show [title] / [subtitle] in the corner (model maps: which field each panel is); radar panels show just a note. */
+        val labelled: Boolean = false,
     )
 
     /** A legend of coloured steps: [stops] value -> colour; [names] labels whole sections (precipitation type). */
@@ -627,7 +630,7 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
     /** Recomputes the towns on the track (also after the map data changes). */
     fun updateTrack() {
         val a = trackA; val b = trackB
-        trackEtas = if (a != null && b != null) Measure.etas(a[0], a[1], b[0], b[1], trackMinutes.toDouble(), cities, trackHalfWidthKm) else emptyList()
+        trackEtas = trackCone()?.towns(cities, minPop = 2000)?.map { Measure.Eta(it.name, it.minutes.toDouble(), 0.0, it.x, it.y) } ?: emptyList()
         invalidate()
         callbacks?.onToolChanged()
     }
@@ -1065,13 +1068,28 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         for (k in ruler.indices) handle(c, xs[k], ys[k], if (k == 0) C.location else 0xffffffff.toInt())
     }
 
+    /** The hand-placed track as a cone: the storm at A, moving to B in [trackMinutes]. */
+    private fun trackCone(): StormCone? {
+        val a = trackA ?: return null
+        val b = trackB ?: return null
+        if (trackMinutes <= 0) return null
+        val u = (b[0] - a[0]) / trackMinutes; val v = (b[1] - a[1]) / trackMinutes
+        if (hypot(u, v) < 1e-4f) return null
+        val step = Measure.tickMinutes(trackMinutes)
+        val marks = (step until trackMinutes step step).map { it.toFloat() } + trackMinutes.toFloat()
+        return StormCone(a[0], a[1], u, v, trackMinutes.toFloat(), marks)
+    }
+
     private fun drawTrack(c: Canvas, r: RectF) {
         val a = trackA ?: return
         val b = trackB ?: return
         val ax = state.toScreenX(r, a[0]); val ay = state.toScreenY(r, a[1])
         val bx = state.toScreenX(r, b[0]); val by = state.toScreenY(r, b[1])
-        val dx = bx - ax; val dy = by - ay
-        val len = hypot(dx, dy)
+        trackCone()?.let { cone ->
+            val textPx = 11f * resources.displayMetrics.scaledDensity
+            ConeDraw.draw(c, cone, trackStartMs, { state.toScreenX(r, it) }, { state.toScreenY(r, it) }, density, textPx,
+                edge = toolYellow, fill = (toolYellow and 0x00ffffff) or 0x2a000000)
+        }
         // towns the storm passes: ring them and show the arrival time
         for (e in trackEtas) {
             val x = state.toScreenX(r, e.x); val y = state.toScreenY(r, e.y)
@@ -1080,42 +1098,33 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
             c.drawCircle(x, y, 6f * density, stroke)
             haloText(c, Time.local(trackStartMs + (e.minutes * 60_000).toLong(), "h:mm"), x, y + 17f * density, toolYellow, Paint.Align.CENTER)
         }
-        line2(c, ax, ay, bx, by, toolYellow, 3f * density)
-        if (len > 4f * density) {
-            val ux = dx / len; val uy = dy / len
-            // arrowhead
-            val hl = 13f * density; val hw = 7f * density
-            path.reset()
-            path.moveTo(bx + ux * 4f * density, by + uy * 4f * density)
-            path.lineTo(bx - ux * hl - uy * hw, by - uy * hl + ux * hw)
-            path.lineTo(bx - ux * hl + uy * hw, by - uy * hl - ux * hw)
-            path.close()
-            stroke.color = 0xe6000000.toInt(); stroke.strokeWidth = 2.6f * density; stroke.strokeJoin = Paint.Join.ROUND
-            c.drawPath(path, stroke)
-            fill.color = toolYellow
-            c.drawPath(path, fill)
-            // a tick and a time every 10 / 15 / 30 minutes
-            val step = Measure.tickMinutes(trackMinutes)
-            var m = step
-            while (m < trackMinutes) {
-                val f = m.toFloat() / trackMinutes
-                val px = ax + dx * f; val py = ay + dy * f
-                val tw = 7f * density
-                line2(c, px - uy * tw, py + ux * tw, px + uy * tw, py - ux * tw, toolYellow, 2f * density)
-                if (len > 90f * density) {
-                    val lx = px + uy * 26f * density; val ly = py - ux * 26f * density
-                    tag(c, Time.local(trackStartMs + m * 60_000L, "h:mm"), lx, ly, toolYellow)
-                }
-                m += step
-            }
-            tag(c, Time.local(trackStartMs + trackMinutes * 60_000L, "h:mm"), bx + ux * 26f * density, by + uy * 26f * density, toolYellow)
-        }
         handle(c, ax, ay, 0xffffffff.toInt(), 7f * density)
         handle(c, bx, by, toolYellow, 5f * density)
     }
 
+    /**
+     * The panel's own label is gone (the top bar already says the radar, product, tilt and time); only a passing note
+     * ("scanning…", "loading…", "not in this frame") still shows, small, in the corner.
+     */
     private fun drawHeader(c: Canvas, r: RectF, p: PanelInfo) {
-        // one line: "KVNX BR 0.5°  00:13Z · 7:13 PM", and a second for a note ("scanning…")
+        if (p.labelled) return drawFullHeader(c, r, p)
+        val note = p.note ?: return
+        val padX = 8f * density
+        val padY = 4f * density
+        val w = headSmall.measureText(note) + padX * 2
+        val h = padY * 2 + headSmall.textSize
+        tmpRect.set(r.left + 8 * density, r.top + 6 * density, r.left + 8 * density + w, r.top + 6 * density + h)
+        fill.color = C.labelBg
+        c.drawRoundRect(tmpRect, 9 * density, 9 * density, fill)
+        val old = headSmall.color
+        headSmall.color = C.noteText
+        c.drawText(note, tmpRect.left + padX, tmpRect.top + padY + headSmall.textSize * 0.85f, headSmall)
+        headSmall.color = old
+        occupied.add(RectF(tmpRect))
+    }
+
+    private fun drawFullHeader(c: Canvas, r: RectF, p: PanelInfo) {
+        // one line: "HRRR  Temperature  Sat 3 PM · F06 · 12Z run", and a second for a note ("loading…")
         val padX = 8f * density
         val padY = 5f * density
         val gap = 7f * density
@@ -1132,12 +1141,8 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         c.drawRoundRect(tmpRect, 9 * density, 9 * density, fill)
         var y = tmpRect.top + padY + headBold.textSize * 0.85f
         c.drawText(p.title, tmpRect.left + padX, y, headBold)
-        if (oneLine) {
-            c.drawText(p.subtitle, tmpRect.left + padX + w1 + gap, y, headSmall)
-        } else {
-            y += lineH
-            c.drawText(p.subtitle, tmpRect.left + padX, y, headSmall)
-        }
+        if (oneLine) c.drawText(p.subtitle, tmpRect.left + padX + w1 + gap, y, headSmall)
+        else { y += lineH; c.drawText(p.subtitle, tmpRect.left + padX, y, headSmall) }
         if (p.note != null) {
             y += lineH
             val old = headSmall.color

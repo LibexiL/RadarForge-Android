@@ -108,6 +108,7 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     lateinit var models: ModelsMode
     /** Winter and tropical layers on the radar map. */
     lateinit var wx: WeatherLayers
+    lateinit var storms: StormTracks
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "rf-geo").apply { isDaemon = true } }
 
@@ -205,12 +206,13 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         @Suppress("DEPRECATION")
         val kept = lastNonConfigurationInstance as? Retained
         wx = WeatherLayers(this)
+        storms = StormTracks(this)
         models = ModelsMode(this)
         com.libexil.radarforge.core.Models.cacheDir = java.io.File(cacheDir, "models")
         // the phone's memory decides how many decoded model fields stay loaded
         com.libexil.radarforge.core.Models.gridCells = (Runtime.getRuntime().maxMemory() / 4 / 4 / 3).coerceIn(4_000_000L, 20_000_000L)
         buildViews()
-        overlay.decor = wx.decors
+        overlay.decor = wx.decors + storms.Decor()
         overlay.extraReadout = { km -> wx.readout(km) }
         if (kept != null) {
             dm = kept.dm
@@ -335,6 +337,7 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
             derived.shutdown()
         }
         worker.shutdownNow()
+        storms.shutdown()
         models.shutdown()
         wx.shutdown()
         main.removeCallbacksAndMessages(null)
@@ -881,7 +884,7 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         overlay.cities = g?.cities
         overlay.sites = if (g != null) sites else emptyList()
         overlay.siteXY = g?.siteXY ?: FloatArray(0)
-        overlay.decor = wx.decors
+        overlay.decor = wx.decors + storms.Decor()
         updateLocationKm()
         rebuildAlerts()
         rebuildFeeds()
@@ -1901,6 +1904,10 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
             if (n <= 1 && !loading && dm.loopError != null) loopTime.text = "No earlier scans yet"
         }
 
+        // storm tracks for the scan on screen, with its lowest reflectivity tilt to tell the strong storms
+        val stormVol = if (looping && shownIndex in frames.indices) frames[shownIndex].volume else (dm.complete ?: dm.live)
+        val stormRef = stormVol?.let { v -> tiltsOf(v).firstOrNull()?.let { t -> fieldOf(v, t, Product.REF) } }
+        storms.update(site?.id, if (looping && shownIndex in frames.indices) frames[shownIndex].timeMs else (stormVol?.startMs ?: 0L), stormRef)
         renderer.scene = Scene(C.mapBg, C.mapGap, layers, if (spcLayers.isEmpty()) alertLayers else spcLayers + alertLayers, panelDraws, keep)
         overlay.panels = infos
         overlay.dataTimeMs = baseTimes.getOrNull(state.activePanel) ?: baseTimes.firstOrNull { it != null } ?: 0L
