@@ -1088,7 +1088,7 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         trackCone()?.let { cone ->
             val textPx = 11f * resources.displayMetrics.scaledDensity
             ConeDraw.draw(c, cone, trackStartMs, { state.toScreenX(r, it) }, { state.toScreenY(r, it) }, density, textPx,
-                edge = toolYellow, fill = (toolYellow and 0x00ffffff) or 0x2a000000)
+                edge = toolYellow)
         }
         // towns the storm passes: ring them and show the arrival time
         for (e in trackEtas) {

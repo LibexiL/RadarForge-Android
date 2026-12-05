@@ -8,7 +8,7 @@ import com.libexil.radarforge.core.StormCone
 import com.libexil.radarforge.core.Time
 import kotlin.math.hypot
 
-/** Draws a storm track cone: a light fan, its outline, the centre line, a cross line and clock time every quarter hour. */
+/** Draws a storm track cone: its outline, the centre line, a cross line and clock time every quarter hour. */
 object ConeDraw {
     private val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokeP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
@@ -23,7 +23,7 @@ object ConeDraw {
      * [toX] / [toY]: km to screen. [edge]: outline and text colour; [fill]: the fan (with alpha). [textPx]: label size.
      */
     fun draw(c: Canvas, cone: StormCone, startMs: Long, toX: (Float) -> Float, toY: (Float) -> Float, density: Float,
-             textPx: Float, edge: Int = 0xffffffff.toInt(), fill: Int = 0x34ebebeb, labels: Boolean = true) {
+             textPx: Float, edge: Int = 0xffffffff.toInt(), fill: Int = 0, labels: Boolean = true) {
         val o = cone.outline()
         path.reset()
         var i = 0
@@ -33,8 +33,7 @@ object ConeDraw {
             i += 2
         }
         path.close()
-        fillP.color = fill
-        c.drawPath(path, fillP)
+        if (fill != 0) { fillP.color = fill; c.drawPath(path, fillP) }     // an outline by default: the radar shows through
         stroke(c, edge, 1.6f * density) { c.drawPath(path, it) }
         val ax = toX(cone.x0); val ay = toY(cone.y0)
         val e = cone.end()
