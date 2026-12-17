@@ -2,10 +2,6 @@ package com.libexil.radarforge.core
 
 import kotlin.math.abs
 
-/**
- * An ARGB picture laid flat on the map plane (km in the view's projection): a model field, a rainfall
- * or snowfall total. Row 0 is the northern edge (y1).
- */
 class Raster(
     val key: String, val w: Int, val h: Int, val argb: IntArray,
     val x0: Float, val y0: Float, val x1: Float, val y1: Float,
@@ -14,7 +10,6 @@ class Raster(
     fun withAlpha(a: Float) = Raster(key, w, h, argb, x0, y0, x1, y1, smooth, a)
 }
 
-/** A rectangle of the map plane split into w x h cells (cell centres sampled). */
 class RasterFrame(val proj: Geo.Aeqd, val x0: Float, val y0: Float, val x1: Float, val y1: Float, val w: Int, val h: Int) {
     val cellKm: Float get() = (x1 - x0) / w
     val key: String get() = "${proj.lat0},${proj.lon0}/$x0,$y0,$x1,$y1/$w,$h"
@@ -23,7 +18,6 @@ class RasterFrame(val proj: Geo.Aeqd, val x0: Float, val y0: Float, val x1: Floa
     fun y(row: Float) = y1 - (row + 0.5f) * (y1 - y0) / h
 
     companion object {
-        /** A frame centred on the projection's origin, [widthKm] x [heightKm], at about [cellKm] (at most [maxCells] wide). */
         fun around(proj: Geo.Aeqd, widthKm: Float, heightKm: Float, cellKm: Float, maxCells: Int = 1100): RasterFrame {
             val c = maxOf(cellKm, widthKm / maxCells, heightKm / maxCells)
             val w = maxOf(8, (widthKm / c).toInt()); val h = maxOf(8, (heightKm / c).toInt())
@@ -33,11 +27,9 @@ class RasterFrame(val proj: Geo.Aeqd, val x0: Float, val y0: Float, val x1: Floa
 }
 
 object MapRaster {
-    /** Fractional grid (row, col) of every cell of [frame]: 2 floats per cell, NaN outside the grid. */
     fun sampleIndex(g: Grib2.Grid, frame: RasterFrame): FloatArray {
         val out = FloatArray(frame.w * frame.h * 2)
         val tmp = DoubleArray(2)
-        // the inverse projection is the slow part: do it exactly on a coarse lattice and interpolate between
         val step = 4
         val lw = frame.w / step + 2; val lh = frame.h / step + 2
         val lat = DoubleArray(lw * lh); val lon = DoubleArray(lw * lh)
@@ -45,7 +37,6 @@ object MapRaster {
             val ll = frame.proj.inverse(frame.x((i * step).toFloat()).toDouble(), frame.y((j * step).toFloat()).toDouble())
             lat[j * lw + i] = ll[0]; lon[j * lw + i] = ll[1]
         }
-        // longitudes near the dateline would interpolate the long way round
         val wrap = lon.any { it > 170 } && lon.any { it < -170 }
         if (wrap) for (k in lon.indices) if (lon[k] < 0) lon[k] += 360.0
         for (r in 0 until frame.h) {
@@ -83,7 +74,6 @@ object MapRaster {
         return idx
     }
 
-    /** Values of [src] (on grid [g]) at each cell of the frame. */
     fun resample(g: Grib2.Grid, src: FloatArray, index: FloatArray, bilinear: Boolean): FloatArray {
         val n = index.size / 2
         val out = FloatArray(n)
@@ -94,9 +84,7 @@ object MapRaster {
         return out
     }
 
-    /** Colours through stops (value -> ARGB, blended between stops; transparent below the first). */
     fun colorize(values: FloatArray, stops: List<Pair<Float, Int>>): IntArray {
-        // a lookup table over the stops' range is much faster than searching per cell
         val lo = stops.first().first; val hi = stops.last().first
         val n = 2048
         val lut = IntArray(n) { Models.colorOf(stops, lo + (hi - lo) * it / (n - 1)) }
@@ -111,7 +99,6 @@ object MapRaster {
         }
     }
 
-    /** Categorical colours: each cell takes the stop at or below it, no blending across type boundaries. */
     fun colorizeTable(values: FloatArray, ct: ColorTable): IntArray {
         val lo = ct.vmin; val hi = ct.vmax
         val lutB = ct.lut(2048)
@@ -128,15 +115,10 @@ object MapRaster {
     // ---------------------------------------------------------------- contours
     class ContourLine(val level: Float, val pts: FloatArray)   // x,y km pairs
 
-    /**
-     * Contour lines of [values] (on [frame]) every [interval], from a smoothed copy at most [maxCells] wide.
-     * Returns lines in km.
-     */
     fun contours(values: FloatArray, frame: RasterFrame, interval: Float, maxCells: Int = 360, only: Float? = null): List<ContourLine> {
         val f = maxOf(1, (frame.w + maxCells - 1) / maxCells)
         val w = frame.w / f; val h = frame.h / f
         if (w < 3 || h < 3) return emptyList()
-        // block average (ignoring NaN), then a light 3x3 blur
         val g = FloatArray(w * h)
         for (j in 0 until h) for (i in 0 until w) {
             var s = 0f; var n = 0
@@ -178,9 +160,7 @@ object MapRaster {
         return lines
     }
 
-    /** Marching squares on a grid (x = column, y = row), segments joined into polylines (grid units). */
     fun march(v: FloatArray, w: Int, h: Int, level: Float): List<FloatArray> {
-        // edge ids: horizontal edge (i, j)-(i+1, j) = 2 * (j * w + i); vertical (i, j)-(i, j+1) = 2 * (j * w + i) + 1
         val segA = ArrayList<Int>(); val segB = ArrayList<Int>()
         fun crosses(a: Float, b: Float) = (a < level) != (b < level)
         for (j in 0 until h - 1) for (i in 0 until w - 1) {
@@ -200,7 +180,7 @@ object MapRaster {
             }
         }
         // join segments sharing an edge point
-        val adj = HashMap<Int, IntArray>(segA.size * 2)      // edge -> up to two segment ids (-1 = none)
+        val adj = HashMap<Int, IntArray>(segA.size * 2)
         fun link(edge: Int, s: Int) {
             val l = adj.getOrPut(edge) { intArrayOf(-1, -1) }
             if (l[0] < 0) l[0] = s else l[1] = s
@@ -268,7 +248,6 @@ object MapRaster {
         return ProjectedLayer(out, chunks)
     }
 
-    /** A label position for each long enough line: (x, y, level), spaced at least [minGapKm] apart. */
     fun labelSpots(lines: List<ContourLine>, minLenKm: Float, minGapKm: Float): List<FloatArray> {
         val out = ArrayList<FloatArray>()
         for (l in lines) {
@@ -293,7 +272,6 @@ object MapRaster {
         return out
     }
 
-    /** Wind barbs on a regular lattice of the frame: x, y (km), u, v (kts) per barb, every [stepKm]. */
     fun barbs(u: FloatArray, v: FloatArray, frame: RasterFrame, stepKm: Float): FloatArray {
         val s = maxOf(1, (stepKm / frame.cellKm).toInt())
         val out = ArrayList<Float>()
@@ -310,7 +288,6 @@ object MapRaster {
         return out.toFloatArray()
     }
 
-    /** The barb's flags, full and half barbs for a speed (kts, rounded to 5). */
     fun barbParts(kts: Float): IntArray {
         var r = (Math.round(kts / 5f) * 5)
         val flags = r / 50; r -= flags * 50
@@ -318,7 +295,6 @@ object MapRaster {
         return intArrayOf(flags, full, if (r >= 5) 1 else 0)
     }
 
-    /** Grid north vs. map north: the angle (radians, clockwise) to turn a true-north vector at (x, y) for this projection. */
     fun northAngle(proj: Geo.Aeqd, x: Float, y: Float): Double {
         val ll = proj.inverse(x.toDouble(), y.toDouble())
         val p2 = proj.forward(ll[0] + 0.05, ll[1])

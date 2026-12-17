@@ -16,17 +16,11 @@ import java.util.IdentityHashMap
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
-/**
- * Draws the panels: background, radar (shader decodes raw gate codes through the
- * colour table), map outlines and warnings as anti-aliased instanced lines.
- * All GL objects are rebuilt from the Scene when the context is (re)created.
- */
 class MapRenderer(private val ctx: Context, private val state: MapState) : GLSurfaceView.Renderer {
     @Volatile var scene: Scene = Scene.EMPTY
     @Volatile var glInfo: String = ""
         private set
     var onError: ((String) -> Unit)? = null
-    /** Set to receive the next drawn frame as a bitmap (null if reading it failed); called on the GL thread. */
     @Volatile var capture: ((android.graphics.Bitmap?) -> Unit)? = null
 
     private var radarProg = 0
@@ -51,7 +45,6 @@ class MapRenderer(private val ctx: Context, private val state: MapState) : GLSur
 
     // ---------------------------------------------------------------- lifecycle
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        // a new context: every old object id is gone
         fields.clear(); luts.clear(); lineBufs.clear(); ru.clear(); lu.clear(); rasters.clear(); rsu.clear()
         ready = false
         try {
@@ -131,13 +124,11 @@ class MapRenderer(private val ctx: Context, private val state: MapState) : GLSur
         if (err != GL_NO_ERROR && frameNo % 120 == 1L) RfLog.w("GL error 0x${Integer.toHexString(err)}")
     }
 
-    /** The frame just drawn (before it's shown), top row first. */
     private fun readFrame(): android.graphics.Bitmap {
         val w = state.surfaceW; val h = state.surfaceH
         val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
         glPixelStorei(GL_PACK_ALIGNMENT, 4)
         glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, buf)
-        // GL rows start at the bottom: flip while copying, and make every pixel opaque
         val row = ByteArray(w * 4)
         val flipped = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
         for (y in h - 1 downTo 0) {
@@ -178,7 +169,6 @@ class MapRenderer(private val ctx: Context, private val state: MapState) : GLSur
             b.position(0)
             glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, f.nGates, f.nRays, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, b)
         }
-        // integer textures must use NEAREST, or they are incomplete and read as zero
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
@@ -259,7 +249,6 @@ class MapRenderer(private val ctx: Context, private val state: MapState) : GLSur
         glGenTextures(1, ids, 0)
         glActiveTexture(GL_TEXTURE0)
         glBindTexture(GL_TEXTURE_2D, ids[0])
-        // premultiplied RGBA, so linear filtering doesn't darken the edges of the coloured areas
         val b = ByteBuffer.allocateDirect(r.w * r.h * 4).order(ByteOrder.nativeOrder())
         for (c in r.argb) {
             val a = (c ushr 24) and 0xff
@@ -318,7 +307,6 @@ class MapRenderer(private val ctx: Context, private val state: MapState) : GLSur
         val margin = l.widthPx / v.scale + 1f
         val x0 = v.cx - halfW - margin; val x1 = v.cx + halfW + margin
         val y0 = v.cy - halfH - margin; val y1 = v.cy + halfH + margin
-        // dark halo, the colour, then the black centre stripe of "center" / "double" lines
         val passes = ArrayList<Pair<Int, Float>>(3)
         if (l.halo) passes.add(0xd0000000.toInt() to l.widthPx + 2.5f)
         passes.add(l.color to l.widthPx)
@@ -329,7 +317,6 @@ class MapRenderer(private val ctx: Context, private val state: MapState) : GLSur
                 (c and 0xff) / 255f, ((c ushr 24) and 0xff) / 255f)
             for (ch in pl.chunks) {
                 if (ch.count < 2 || ch.maxX < x0 || ch.minX > x1 || ch.maxY < y0 || ch.minY > y1) continue
-                // per-instance attributes start at this chunk (ES 3.0 has no base instance)
                 glVertexAttribPointer(0, 2, GL_FLOAT, false, 8, ch.first * 8)
                 glVertexAttribPointer(1, 2, GL_FLOAT, false, 8, ch.first * 8 + 8)
                 glDrawArraysInstanced(GL_TRIANGLES, 0, 6, ch.count - 1)
@@ -341,7 +328,6 @@ class MapRenderer(private val ctx: Context, private val state: MapState) : GLSur
     }
 
     // ---------------------------------------------------------------- housekeeping
-    /** Frees GPU objects the scene no longer uses. */
     private fun collect(sc: Scene) {
         if (frameNo % 30 != 0L) return
         val wantFields = HashSet<String>()

@@ -4,10 +4,9 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
-/** One area of an SPC outlook: categorical (TSTM...HIGH) or a probability (TORNADO 0.05, HAIL SIGN...). */
 class OutlookArea(
     val category: String,          // CATEGORICAL, TORNADO, WIND, HAIL
-    val threshold: String,         // TSTM, MRGL, SLGT, ENH, MDT, HIGH  or  0.02, 0.05 ... SIGN
+    val threshold: String,
     val rings: List<FloatArray>,   // lon,lat
     val issueMs: Long,
     val expireMs: Long,
@@ -36,10 +35,8 @@ class MesoDiscussion(
         lat >= box[0] && lat <= box[1] && lon >= box[2] && lon <= box[3] && Geo.ringsContain(rings, lat, lon)
 }
 
-/** Storm Prediction Center day 1 outlook and mesoscale discussions, from the Iowa Environmental Mesonet's API. */
 object Spc {
     val CATEGORIES = listOf("TSTM", "MRGL", "SLGT", "ENH", "MDT", "HIGH")
-    /** Line colours (SPC's fill colours: they read well on the dark map). */
     val CAT_COLOR = mapOf(
         "TSTM" to 0xffc1e9c1.toInt(), "MRGL" to 0xff66a366.toInt(), "SLGT" to 0xffffe066.toInt(),
         "ENH" to 0xffffa366.toInt(), "MDT" to 0xffe06666.toInt(), "HIGH" to 0xffee99ee.toInt(),
@@ -53,11 +50,6 @@ object Spc {
     fun mcdTextUrl(productId: String) = "https://mesonet.agron.iastate.edu/api/1/nwstext/$productId"
     fun mcdPage(number: Int, year: Int) = "https://www.spc.noaa.gov/products/md/$year/md${String.format(Locale.US, "%04d", number)}.html"
 
-    /**
-     * The day 1 outlooks that may be the newest at [nowMs], newest first, as request URLs.
-     * Day 1 is issued at 06, 13, 16:30, 20 and 01 UTC; the 01 UTC one belongs to the previous
-     * day's outlook date. Each is tried ~45 minutes before its nominal time (SPC often issues early).
-     */
     fun outlookUrls(nowMs: Long, max: Int = 4): List<String> {
         val utc = TimeZone.getTimeZone("UTC")
         val cands = ArrayList<Pair<Long, String>>()
@@ -77,10 +69,6 @@ object Spc {
         return cands.sortedByDescending { it.first }.take(max).map { it.second }
     }
 
-    /**
-     * Request URLs to try for the day 2 or day 3 outlook, newest first. IEM files them under the date
-     * they cover; that date moves on with the 06 UTC day 1 issuance.
-     */
     fun outlookUrlsAhead(nowMs: Long, day: Int): List<String> {
         val utc = TimeZone.getTimeZone("UTC")
         val cycles = if (day == 3) listOf(20, 19, 8, 7) else listOf(17, 6, 7, 1)
@@ -97,7 +85,6 @@ object Spc {
         return out
     }
 
-    /** The URLs to try for day [day] (1, 2 or 3), newest first. */
     fun outlookUrlsFor(nowMs: Long, day: Int): List<String> = if (day <= 1) outlookUrls(nowMs) else outlookUrlsAhead(nowMs, day)
 
     private fun rings(g: Map<String, Any?>): List<FloatArray> {
@@ -149,7 +136,6 @@ object Spc {
         return out
     }
 
-    /** Categorical risk index (0 = TSTM ... 5 = HIGH), -1 when none. */
     fun catIndex(threshold: String) = CATEGORIES.indexOf(threshold)
 
     /** "5%", "15%", "Significant" for a probabilistic threshold. */

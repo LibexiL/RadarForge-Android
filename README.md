@@ -8,6 +8,8 @@ Live Level II data from any of the 160 NEXRAD radars, drawn tilt by tilt while t
 scanning, with 1, 2 or 4 linked panels, loops that are ready the moment you pick a radar, NWS warnings,
 GR-style colour tables (WxVortex, Enhanced velocity and Heatseaker CC by default), dealiasing, a Σ max-value trail, and the same six themes as RadarForge for PC.
 
+**100% free and open source** (MIT licence). No account, no ads, no subscription.
+
 **Contents:** [Install](#install) · [Features](#features) · [Using it](#using-it) ·
 [Building from source](#building-from-source) · [Project layout](#project-layout) · [Changelog](CHANGELOG.md) · [License](#license)
 
@@ -86,7 +88,7 @@ the newer `.apk` and install it over the old one. Your settings are kept either 
   `.pal` files.
 - **Map:** states, counties, highways, lakes, cities, range rings and every radar site (tap a site to
   switch to it).
-- **Themes:** RadarForge Dark, Midnight Blue, GR Classic, Nord, High Contrast and Daylight – the desktop
+- **Themes:** RadarForge Dark, Midnight Blue, Graphite, Nord, High Contrast and Daylight – the desktop
   app's six – for the app and the map, an accent colour, map text size, and an option to follow the
   phone's dark mode.
 - **Always know how fresh the data is:** a coloured dot by the radar name – green while the radar is

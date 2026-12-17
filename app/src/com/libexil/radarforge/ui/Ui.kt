@@ -26,10 +26,6 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 
-/**
- * The current theme's colours (RadarForge Dark until [Themes.apply] sets another). Views read these
- * when they're built, so a theme change rebuilds the screen.
- */
 object C {
     var themeName = "RadarForge Dark"
     var dark = true
@@ -68,7 +64,6 @@ object C {
     var activeBorder = 0xff5a8cdc.toInt()
     var location = 0xff4aa3ff.toInt()
 
-    // derived from the theme (see Themes.apply)
     var ripple = 0x33ffffff
     var handle = 0xff55575f.toInt()
     var link = 0xff8fb4ff.toInt()
@@ -96,7 +91,6 @@ fun ripple(base: android.graphics.drawable.Drawable?, mask: android.graphics.dra
 enum class Icon { MORE, LAYERS, WARNING, PLAY, PAUSE, LOCATE, PANELS1, PANELS2, PANELS4, UP, DOWN, CLOSE, SEARCH, REFRESH, RADAR, CHECK, SLIDERS,
     RULER, SHARE, STAR, STAR_ON, UNDO, TRASH, PREV, NEXT, PALETTE, BOOK, PEN, TRACK, INSPECT, DOTS }
 
-/** Small vector icons drawn in code (no image resources needed). */
 class IconView(ctx: Context, icon: Icon, private var tint: Int = C.text) : View(ctx) {
     var icon: Icon = icon
         set(v) { field = v; invalidate() }
@@ -177,7 +171,6 @@ class IconView(ctx: Context, icon: Icon, private var tint: Int = C.text) : View(
             }
             Icon.DOTS -> { p.style = Paint.Style.FILL; for (x in floatArrayOf(5f, 12f, 19f)) c.drawCircle(x, 12f, 2.1f, p) }
             Icon.RULER -> {
-                // a ruler lying diagonally, with tick marks along its lower edge
                 val ux = 0.7071f; val uy = -0.7071f          // along the ruler
                 val nx = 0.7071f; val ny = 0.7071f           // across it
                 fun pt(t: Float, n: Float) = floatArrayOf(12f + t * ux + n * nx, 12f + t * uy + n * ny)
@@ -298,7 +291,6 @@ object W {
             setTextColor(if (selectedState) C.accentText else C.text)
         }
 
-        /** Grid chips: square-ish corners and room for two words. */
         fun asTile() {
             textSize = 13f
             minWidth = 0
@@ -396,7 +388,6 @@ object W {
         return col
     }
 
-    /** A tappable list row: title, optional subtitle and trailing text. */
     fun listRow(ctx: Context, title: CharSequence, subtitle: CharSequence?, trailing: CharSequence? = null,
                 highlighted: Boolean = false, onClick: () -> Unit): View {
         val row = hRow(ctx).apply {
@@ -426,10 +417,6 @@ object W {
     }
 }
 
-/**
- * Lays its children out in equal columns, as many as fit (at least two): the Quick switches grid.
- * Children are measured to the column width.
- */
 class ChipGrid(ctx: Context, private val minColDp: Float = 104f, private val gapDp: Float = 6f) : ViewGroup(ctx) {
     private fun cols(w: Int): Int = maxOf(2, minOf(5, ((w + dpi(gapDp)) / dpi(minColDp + gapDp))))
 
@@ -472,19 +459,12 @@ class ChipGrid(ctx: Context, private val minColDp: Float = 104f, private val gap
 }
 
 // ------------------------------------------------------------------------- bottom sheet
-/**
- * Slide-up panel over the map with a dimmed backdrop. One at a time; the back
- * button or a tap on the backdrop closes it.
- */
 class SheetHost(ctx: Context) : FrameLayout(ctx) {
     private val scrim = View(ctx).apply { setBackgroundColor(0x88000000.toInt()); alpha = 0f }
     private var card: View? = null
     private var cardCol: View? = null
     private var cardFull = false
 
-    // The system bars / cutout and the keyboard (px): the sheet's surface reaches the screen's bottom edge, its
-    // contents stay above the navigation bar and the keyboard (the window no longer shrinks for the keyboard
-    // once it draws under the system bars).
     private var safeTop = 0
     private var safeBottom = 0
     private var safeLeft = 0
@@ -510,14 +490,11 @@ class SheetHost(ctx: Context) : FrameLayout(ctx) {
         scrim.setOnClickListener { close() }
     }
 
-    /** Shows [content] under a title bar. [fullHeight] makes the sheet use most of the screen (lists). */
-    /** The title of the sheet showing (or last shown). */
     var title: String = ""
         private set
     private var scroller: ScrollView? = null
 
     fun show(title: String, content: View, fullHeight: Boolean = false, scroll: Boolean = true, actions: List<View> = emptyList()) {
-        // showing the same sheet again (after a change in it): swap the contents in place, keeping the scroll position
         val same = isOpen && title == this.title
         val keepScroll = if (same) scroller?.scrollY ?: 0 else 0
         this.title = title
@@ -548,8 +525,6 @@ class SheetHost(ctx: Context) : FrameLayout(ctx) {
         } else content
         scroller = body as? ScrollView
         col.addView(body, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, if (fullHeight) 0 else LayoutParams.WRAP_CONTENT, if (fullHeight) 1f else 0f))
-        // full-height sheets fill the host below a small gap, so they shrink with the keyboard;
-        // others wrap their content, up to 80% of the host
         val lp = LayoutParams(LayoutParams.MATCH_PARENT, if (fullHeight) LayoutParams.MATCH_PARENT else LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
         if (fullHeight) lp.topMargin = dpi(56f)
         val wrapper = object : FrameLayout(ctx) {

@@ -51,12 +51,10 @@ class Prefs(ctx: Context) {
         get() = p.getFloat("storm_kts", 30f)
         set(v) = put { putFloat("storm_kts", v) }
 
-    /** How many scans before the newest are kept loaded for the loop (they load as soon as a radar is picked). */
     var previousScans: Int
         get() = p.getInt("previous_scans", 10).coerceIn(0, MAX_PREVIOUS)
         set(v) = put { putInt("previous_scans", v.coerceIn(0, MAX_PREVIOUS)) }
 
-    /** Load the previous scans automatically on mobile data too (otherwise only on Wi-Fi, or when the loop is played). */
     var prefetchOnMobile: Boolean
         get() = p.getBoolean("prefetch_mobile", true)
         set(v) = put { putBoolean("prefetch_mobile", v) }
@@ -83,17 +81,15 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("trail", false)
         set(v) = put { putBoolean("trail", v) }
 
-    /** Learn mode: explain the values under the cross-hair in plain words. */
     var learn: Boolean
         get() = p.getBoolean("learn", false)
         set(v) = put { putBoolean("learn", v) }
 
     // ---- look
     var theme: String
-        get() = s("theme", "RadarForge Dark")
+        get() = s("theme", "RadarForge Dark").let { if (it == "GR Classic") "Graphite" else it }
         set(v) = put { putString("theme", v) }
 
-    /** Accent colour (0xAARRGGBB), or 0 for the theme's own. */
     var accent: Int
         get() = p.getInt("accent", 0)
         set(v) = put { putInt("accent", v) }
@@ -103,19 +99,16 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("follow_system_theme", false)
         set(v) = put { putBoolean("follow_system_theme", v) }
 
-    /** Size of map labels (city names, panel titles, colour bars, inspector). */
     var mapTextScale: Float
         get() = p.getFloat("map_text_scale", 1f).coerceIn(0.7f, 1.6f)
         set(v) = put { putFloat("map_text_scale", v) }
 
-    /** Map layers; the newer ones (storm reports, chasers, SPC) start switched off. */
     fun layer(name: String) = p.getBoolean("layer_$name", name !in OFF_BY_DEFAULT)
     fun setLayer(name: String, on: Boolean) = put { putBoolean("layer_$name", on) }
 
     fun warnGroup(name: String) = p.getBoolean("warn_$name", true)
     fun setWarnGroup(name: String, on: Boolean) = put { putBoolean("warn_$name", on) }
 
-    /** A custom warning line (colour, width, style) for a code like TORP, or null for the default. */
     fun warnLine(code: String): com.libexil.radarforge.core.Alerts.Line? {
         val v = p.getString("wl_$code", null) ?: return null
         val parts = v.split(",")
@@ -129,7 +122,6 @@ class Prefs(ctx: Context) {
         if (line == null) remove("wl_$code") else putString("wl_$code", "${line.color.toLong() and 0xffffffffL},${line.width},${line.kind}")
     }
 
-    /** Seconds a newly issued (or upgraded) warning flashes on the map; 0 = never. */
     var warnFlashS: Int
         get() = p.getInt("warn_flash_s", 8)
         set(v) = put { putInt("warn_flash_s", v) }
@@ -138,11 +130,9 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("go_nearest_radar", true)
         set(v) = put { putBoolean("go_nearest_radar", v) }
 
-    /** (1.1.0) A custom outline colour per warning type; now part of warnLine. */
     fun warnColor(event: String): Int? = if (p.contains("wcol_$event")) p.getInt("wcol_$event", 0) else null
     fun setWarnColor(event: String, argb: Int?) = put { if (argb == null) remove("wcol_$event") else putInt("wcol_$event", argb) }
 
-    /** Selected colour table per palette family: "" = built-in, else an imported file name. */
     fun palette(family: String) = s("pal_$family", "")
     fun setPalette(family: String, file: String) = put { putString("pal_$family", file) }
 
@@ -150,7 +140,6 @@ class Prefs(ctx: Context) {
         get() = p.getFloat("map_scale", 1.6f)
         set(v) = put { putFloat("map_scale", v) }
 
-    /** Where the map was left (km from [mapSite]), so it opens there again. */
     fun saveMapCenter(siteId: String, x: Float, y: Float) = put { putString("map_site", siteId); putFloat("map_x", x); putFloat("map_y", y) }
     fun mapCenterFor(siteId: String): FloatArray? =
         if (s("map_site", "") == siteId) floatArrayOf(p.getFloat("map_x", 0f), p.getFloat("map_y", 0f)) else null
@@ -163,31 +152,26 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("seen_welcome", false)
         set(v) = put { putBoolean("seen_welcome", v) }
 
-    /** The newest version whose "what's new" sheet has been shown. */
     var seenWhatsNew: String
         get() = s("seen_whats_new", "")
         set(v) = put { putString("seen_whats_new", v) }
 
     // ---- updates
-    /** Look for a new version on GitHub about once a day. */
     var autoUpdateCheck: Boolean
         get() = p.getBoolean("auto_update_check", true)
         set(v) = put { putBoolean("auto_update_check", v) }
     var lastUpdateCheck: Long
         get() = p.getLong("last_update_check", 0L)
         set(v) = put { putLong("last_update_check", v) }
-    /** A version the user chose to skip: not offered again automatically. */
     var skippedVersion: String
         get() = s("skipped_version", "")
         set(v) = put { putString("skipped_version", v) }
 
     // ---- storm reports
-    /** How far back storm reports go: 1, 3, 6, 12 or 24 hours. */
     var reportHours: Int
         get() = p.getInt("report_hours", 6).let { if (it in REPORT_HOURS) it else 6 }
         set(v) = put { putInt("report_hours", v) }
 
-    /** Report filters: tornado, hail, wind, flood, winter, other. */
     fun reportGroup(name: String) = p.getBoolean("rep_$name", name != "other")
     fun setReportGroup(name: String, on: Boolean) = put { putBoolean("rep_$name", on) }
 
@@ -215,22 +199,18 @@ class Prefs(ctx: Context) {
         set(v) = put { putString("favorites", v.distinct().joinToString(",")) }
 
     // ---- my location
-    /** Keep the location dot up to date while the app is open (off until asked for: it shows the location indicator). */
     var liveLocation: Boolean
         get() = p.getBoolean("live_location", false)
         set(v) = put { putBoolean("live_location", v) }
 
-    /** While following your location, switch to the nearest radar as you travel. */
     var autoSwitchRadar: Boolean
         get() = p.getBoolean("auto_switch_radar", true)
         set(v) = put { putBoolean("auto_switch_radar", v) }
 
-    /** Open a warning (and vibrate) when a new one covers where you are. */
     var warnAtLocation: Boolean
         get() = p.getBoolean("warn_at_location", true)
         set(v) = put { putBoolean("warn_at_location", v) }
 
-    /** Warnings already opened for your location: warning key -> (threat priority, expiry ms). */
     var notifiedWarnings: Map<String, Pair<Float, Long>>
         get() = s("notified_warnings", "").split(";").mapNotNull { e ->
             val f = e.split("~")
@@ -239,7 +219,6 @@ class Prefs(ctx: Context) {
         set(v) = put { putString("notified_warnings", v.entries.joinToString(";") { "${it.key}~${it.value.first}~${it.value.second}" }) }
 
     // ---- measuring
-    /** The pen's drawings (OverlayView.penText) and its colour / width. */
     var penStrokes: String
         get() = s("pen_strokes", "")
         set(v) = put { putString("pen_strokes", v) }
@@ -254,7 +233,6 @@ class Prefs(ctx: Context) {
         get() = p.getInt("track_minutes", 60).let { if (it in TRACK_MINUTES) it else 60 }
         set(v) = put { putInt("track_minutes", v) }
 
-    // ---- views: radar or models (1.7)
     /** "radar" or "models". */
     var viewMode: String
         get() = s("view_mode", "radar").let { if (it == "models") it else "radar" }
@@ -290,23 +268,18 @@ class Prefs(ctx: Context) {
         get() = p.getFloat("model_opacity", 0.85f).coerceIn(0.3f, 1f)
         set(v) = put { putFloat("model_opacity", v) }
 
-    // ---- winter and tropical (1.7)
-    /** NOHRSC snowfall total shown: 24, 48 or 72 hours. */
     var snowfallHours: Int
         get() = p.getInt("snowfall_hours", 24).let { if (it in listOf(24, 48, 72)) it else 24 }
         set(v) = put { putInt("snowfall_hours", v) }
 
-    /** MRMS radar-estimated rainfall total: 24, 48 or 72 hours. */
     var rainfallHours: Int
         get() = p.getInt("rainfall_hours", 24).let { if (it in listOf(24, 48, 72)) it else 24 }
         set(v) = put { putInt("rainfall_hours", v) }
 
-    /** The preset last applied ("" when the layers were changed by hand since). */
     var layerPreset: String
         get() = s("layer_preset", "")
         set(v) = put { putString("layer_preset", v) }
 
-    /** Winter colour table for reflectivity (bright snow shades). */
     var winterColors: Boolean
         get() = p.getBoolean("winter_colors", false)
         set(v) = put { putBoolean("winter_colors", v) }
@@ -322,7 +295,6 @@ class Prefs(ctx: Context) {
         set(v) = put { putString("collapsed_sections", v.joinToString(",")) }
 
     companion object {
-        /** Off until switched on (the winter and tropical layers come with presets). */
         val OFF_BY_DEFAULT = setOf("reports", "chasers", "outlook", "mcd", "freezing", "snowfall", "rainfall", "tropical",
             "tropical_wind", "tropical_models", "tropical_outlook", "buoys")
         val REPORT_HOURS = listOf(1, 3, 6, 12, 24)

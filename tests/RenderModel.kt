@@ -8,12 +8,6 @@ import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 
-/**
- * Renders model maps the way the phone's Models view builds them (MapRaster: raster, contours, barbs) to PNGs,
- * from a local folder of HRRR files (fNN.grib2 + fNN.idx), to check them by eye.
- *
- *   java -cp ... com.libexil.radarforge.tests.RenderModelKt <dir> <out dir> <fh> <region> field,field,...
- */
 fun main(args: Array<String>) {
     val dir = File(args[0]); val out = File(args[1]).apply { mkdirs() }
     val fh = args[2].toInt(); val region = args[3]
@@ -24,7 +18,6 @@ fun main(args: Array<String>) {
         val f = File(dir, "f${name.groupValues[1]}" + (if (name.groupValues[2].isNotEmpty()) ".idx" else ".grib2"))
         val bytes = f.readBytes()
         val got = if (a < 0) bytes else bytes.copyOfRange(a.toInt(), if (b < 0) bytes.size else b.toInt() + 1)
-        // RF_LAT=150: a simulated connection, 150 ms per request and 8 MB/s
         System.getenv("RF_LAT")?.toLongOrNull()?.let { Thread.sleep(it + got.size / 8_000L) }
         got
     }

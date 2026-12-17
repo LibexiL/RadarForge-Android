@@ -23,11 +23,6 @@ import java.util.concurrent.Executors
 import kotlin.math.atan2
 import kotlin.math.hypot
 
-/**
- * Automatic storm tracks: the NWS storm-cell tracking product (Level III NST) for the scan on screen. Strong storms
- * (50 dBZ and up) get a cone with quarter-hour times; weaker cells a thin line. Tapping a storm shows its speed,
- * heading and the towns in its path with arrival times.
- */
 class StormTracks(private val a: MainActivity) {
     private val main = Handler(Looper.getMainLooper())
     private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "rf-nst").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
@@ -41,7 +36,6 @@ class StormTracks(private val a: MainActivity) {
     private val failed = HashMap<String, Long>()
     private val busy = HashSet<String>()
 
-    /** What's on screen now. */
     private var shown: Nst.Product? = null
     private var cells: List<Shown> = emptyList()
     private var shownKey = ""
@@ -50,7 +44,6 @@ class StormTracks(private val a: MainActivity) {
 
     fun enabled() = p.layer("storm_tracks")
 
-    /** Called on every rebuild: the scan on screen ([timeMs], 0 = now) and its lowest reflectivity tilt. */
     fun update(siteId: String?, timeMs: Long, ref: Field?) {
         if (!enabled() || siteId == null) { if (shown != null) { shown = null; cells = emptyList(); shownKey = "" }; return }
         val l3 = Nst.l3Id(siteId)
@@ -74,7 +67,6 @@ class StormTracks(private val a: MainActivity) {
         }
     }
 
-    /** The listing of NST files for the day(s) around [t] (null while it's being fetched). */
     private fun keysAround(l3: String, t: Long): List<Pair<String, Long>>? {
         val days = linkedSetOf(dayPrefix(l3, t - 30 * 60_000L), dayPrefix(l3, t))
         val out = ArrayList<Pair<String, Long>>()
@@ -83,7 +75,6 @@ class StormTracks(private val a: MainActivity) {
         for (prefix in days) {
             val l = listings[prefix]
             val today = prefix == dayPrefix(l3, now)
-            // today's list is looked at again once a minute (a new file follows each volume)
             if (l == null || (today && now - l.atMs > 60_000L)) list(prefix)
             if (l == null) missing = true else out.addAll(l.keys)
         }
@@ -121,7 +112,6 @@ class StormTracks(private val a: MainActivity) {
         }
     }
 
-    /** Strongest reflectivity within 4 km of (x, y). */
     private fun strongest(f: Field, x: Float, y: Float): Float? {
         var best = Float.NaN
         var dy = -4f

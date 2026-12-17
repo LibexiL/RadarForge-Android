@@ -2,7 +2,6 @@ package com.libexil.radarforge.core
 
 import java.util.Locale
 
-/** How a storm report is drawn: a coloured disc with a letter. [group] is the filter it belongs to. */
 enum class ReportKind(val letter: String, val color: Int, val label: String, val group: String) {
     TORNADO("T", 0xffff2828.toInt(), "Tornado", "tornado"),
     FUNNEL("FC", 0xffff9696.toInt(), "Funnel cloud", "tornado"),
@@ -23,22 +22,20 @@ enum class ReportKind(val letter: String, val color: Int, val label: String, val
     }
 }
 
-/** A local storm report from the NWS (via the Iowa Environmental Mesonet) or a Spotter Network report. */
 class StormReport(
     val lat: Double,
     val lon: Double,
     val timeMs: Long,
     val kind: ReportKind,
-    val type: String,                 // as reported: "TSTM WND GST", "HAIL", "Tornado"...
-    val magnitude: String,            // "1.75 in", "60 mph", "" when none
-    val place: String,                // "3 N Norman, OK (Cleveland Co.)"
+    val type: String,
+    val magnitude: String,
+    val place: String,
     val source: String,               // "Trained Spotter", "Emergency Mngr"...
     val remark: String,
-    val origin: String,               // "NWS Norman (OUN)" / "Spotter Network"
+    val origin: String,
 ) {
     val title: String get() = if (magnitude.isNotEmpty()) "${typeTitle()} $magnitude" else typeTitle()
 
-    /** A snow report's total in inches (null when it has none). */
     val snowInches: Double?
         get() {
             if (kind != ReportKind.SNOW) return null
@@ -51,10 +48,8 @@ class StormReport(
 }
 
 object Reports {
-    /** NWS local storm reports of the last [hours] hours, whole country (the feed ignores a bounding box). */
     fun lsrUrl(hours: Int) = "https://mesonet.agron.iastate.edu/geojson/lsr.geojson?hours=${hours.coerceIn(1, 72)}"
 
-    /** Spotter Network reports (GRLevelX placefile). */
     const val SN_URL = "https://www.spotternetwork.org/feeds/reports.txt"
 
     fun kindOf(type: String): ReportKind {
@@ -125,16 +120,13 @@ object Reports {
 
     private val SN_TIME = Regex("""(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})""")
 
-    /** Spotter Network's reports placefile: each report is an icon whose hover text describes it. */
     fun parseSpotterNetwork(text: String): List<StormReport> {
         val out = ArrayList<StormReport>()
         for (o in Placefile.parse(text).objects) {
             val hover = o.icons.firstOrNull { it.text.isNotBlank() }?.text ?: o.texts.firstOrNull() ?: continue
             val lines = hover.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
             if (lines.isEmpty()) continue
-            // the reporter's name must not decide the type ("Reported By: Hailey ...")
             val body = lines.filterNot { it.startsWith("Reported By", true) || it.startsWith("Reporter", true) }
-            // the type line decides ("Tornado"); notes ("no tornado seen") only when it doesn't say
             val typeLine = body.firstOrNull { !SN_TIME.containsMatchIn(it) && !it.startsWith("Notes", true) && !it.startsWith("Note:", true) }
             val kind = typeLine?.let { kindOf(it) }?.takeIf { it != ReportKind.OTHER } ?: kindOf(body.joinToString(" "))
             val time = SN_TIME.find(hover)?.let { Chasers.parseTime(it.groupValues[1]) } ?: 0L

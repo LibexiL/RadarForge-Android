@@ -3,18 +3,7 @@ package com.libexil.radarforge.core
 import java.util.PriorityQueue
 import kotlin.math.floor
 
-/**
- * Region-based Doppler velocity dealiasing – the same method as the desktop app (and Py-ART's
- * region-based dealiaser): split the Nyquist interval into sub-intervals, label connected regions
- * inside each, then repeatedly merge the pair of regions sharing the longest boundary, unfolding the
- * smaller one by the whole number of Nyquist intervals that best matches the boundary.
- */
 object Dealias {
-    /**
-     * Unfolded copy of [v] (nRays x nGates, row = ray sorted by azimuth; NaN = no echo, +Infinity = range
-     * folded, both left as they are). Rays wrap around (the first and last ray are neighbours).
-     * Returns null when there is nothing to do (no Nyquist velocity, fewer than two regions).
-     */
     fun unfold(v: FloatArray, nRays: Int, nGates: Int, nyq: Float, splits: Int = 3, centered: Boolean = true): FloatArray? {
         if (nyq <= 0f || nRays < 2 || nGates < 2) return null
         val n = nRays * nGates
@@ -30,7 +19,6 @@ object Dealias {
         }
         if (!any) return null
 
-        // ---- connected regions inside each sub-interval (4-neighbours, rays wrap)
         val labels = IntArray(n)
         val stack = IntArray(n)
         var nreg = 0
@@ -53,7 +41,6 @@ object Dealias {
         }
         if (nreg <= 1) return null
 
-        // ---- boundary statistics between regions: count and sum(v(lo) - v(hi)) per (lo, hi) pair
         val edges = EdgeMap(nreg)
         for (p in 0 until n) {
             val la = labels[p]
@@ -69,7 +56,6 @@ object Dealias {
         val sizes = LongArray(nreg + 1)
         for (l in labels) sizes[l]++
         val sizes0 = sizes.copyOf()                                    // sizes change while merging
-        // adjacency: region -> (neighbour -> [sum(v_region - v_neighbour), count])
         val adj = arrayOfNulls<HashMap<Int, DoubleArray>>(nreg + 1)
         fun nb(a: Int): HashMap<Int, DoubleArray> = adj[a] ?: HashMap<Int, DoubleArray>(4).also { adj[a] = it }
         val heap = PriorityQueue<Entry>(edges.size)
@@ -114,9 +100,6 @@ object Dealias {
             }
         }
 
-        // The merging only fixes regions relative to each other: if the region an echo was matched to was
-        // itself folded, that whole echo is a Nyquist interval off. Shift each separate echo back so most of
-        // its gates keep their measured value (like Py-ART's "centered" option, per echo).
         if (centered) {
             for (root in 1..nreg) {
                 if (!alive[root]) continue
@@ -136,20 +119,16 @@ object Dealias {
         return out
     }
 
-    /** A dealiased copy of a velocity / SRV field (null when nothing changed or it isn't velocity). */
     fun field(f: Field): Field? {
         if (!f.product.isDoppler || f.nyquist <= 0f) return null
-        // unfold the raw velocity (storm motion is removed afterwards, as for any SRV field)
         val raw = f.withCodes(f.codes8, f.codes16, f.variant, product = Product.VEL, stormU = 0f, stormV = 0f)
         val vals = raw.values()
         val out = unfold(vals, f.nRays, f.nGates, f.nyquist) ?: vals
         val (c8, c16) = raw.encode(out)
-        // Nyquist 0: the data is continuous now, so smoothing mustn't unfold it again
         return f.withCodes(c8, c16, (f.variant + " dealiased").trim(), nyquist = 0f)
     }
 
     private class Entry(val count: Double, val a: Int, val b: Int) : Comparable<Entry> {
-        // longest boundary first; ties by region numbers, like the desktop version's heap
         override fun compareTo(other: Entry): Int {
             val c = other.count.compareTo(count)
             if (c != 0) return c
@@ -170,7 +149,6 @@ object Dealias {
         operator fun get(i: Int) = data[i]
     }
 
-    /** Open-addressing map (lo, hi) -> edge index, with the per-edge count and sum. */
     private class EdgeMap(nreg: Int) {
         private val stride = nreg.toLong() + 1
         private var keys = LongArray(1 shl 12) { -1L }

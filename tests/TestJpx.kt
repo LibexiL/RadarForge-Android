@@ -5,7 +5,6 @@ import com.libexil.radarforge.core.Jpx
 import java.io.DataInputStream
 import java.io.File
 
-/** Checks Jpx against eccodes (JPEG 2000 GRIB messages + truth values) and Pillow/OpenJPEG (raw codestreams + .npy). */
 fun main(args: Array<String>) {
     val dir = File(args[0])
     var bad = 0
@@ -54,7 +53,6 @@ fun main(args: Array<String>) {
     println(if (bad == 0) "ALL OK" else "$bad FAILED")
 }
 
-/** A little-endian uint8/uint16 .npy (what the test data uses). */
 private fun readNpy(f: File): IntArray {
     val b = f.readBytes()
     val hlen = (b[8].toInt() and 0xff) or ((b[9].toInt() and 0xff) shl 8)

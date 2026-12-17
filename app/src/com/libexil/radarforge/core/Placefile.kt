@@ -1,11 +1,6 @@
 package com.libexil.radarforge.core
 
-/**
- * The parts of a GRLevelX placefile that Spotter Network's feeds use: Object blocks
- * holding Icon and Text lines (plus loose Icon / Text lines with their own lat/lon).
- */
 object Placefile {
-    /** One icon. [text] is its hover text with "\n" turned into real line breaks. */
     class IconLine(val angle: Float, val file: Int, val index: Int, val text: String)
 
     class Obj(val lat: Double, val lon: Double, val icons: List<IconLine>, val texts: List<String>)
@@ -60,7 +55,6 @@ object Placefile {
                         unescape(f.getOrNull(5) ?: ""))
                     if (inObject) icons.add(ic)
                     else {
-                        // a loose icon: the first two fields are its lat / lon
                         val la = f[0].toDoubleOrNull(); val lo = f[1].toDoubleOrNull()
                         if (la != null && lo != null) out.add(Obj(la, lo, listOf(ic), emptyList()))
                     }
@@ -80,7 +74,6 @@ object Placefile {
         return Parsed(refresh, title, files, out)
     }
 
-    /** Splits on commas outside double quotes; quotes are removed and fields trimmed. */
     fun fields(s: String): List<String> {
         val out = ArrayList<String>()
         val cur = StringBuilder()

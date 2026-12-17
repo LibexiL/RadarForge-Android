@@ -22,7 +22,6 @@ class App : Application() {
     } catch (_: Exception) { "?" }
 }
 
-/** Recent log lines kept in memory so they can be shown in Settings -> Diagnostics. */
 object RfLog {
     private val lines = ArrayDeque<String>()
     private val fmt = SimpleDateFormat("HH:mm:ss", Locale.US)
@@ -44,7 +43,6 @@ object RfLog {
     fun text(): String = lines.joinToString("\n")
 }
 
-/** Saves an uncaught crash so the next launch can show it (and the user can send it). */
 object Crash {
     private lateinit var file: File
 

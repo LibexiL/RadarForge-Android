@@ -112,7 +112,6 @@ private fun idxParse() {
     ok(hrrr.prefix(RUN) == "hrrr.20261015/conus/hrrr.t12z.wrfsfc", "hrrr prefix ${hrrr.prefix(RUN)}")
 }
 
-/** Serves a small Lambert "model run": each (var, level, fcst) is the same message. */
 private fun fakeRun(fields: List<Triple<String, String, String>>, msgIndex: Int = 2) {
     val msg = Grib2.messages(File(DATA, "model_packings.grib2").readBytes())[msgIndex]
     val data = java.io.ByteArrayOutputStream()
@@ -151,7 +150,6 @@ private fun computeFields() {
     val v = Models.compute("hrrr", RUN, 2, "vort500")
     ok(v.note.startsWith("from the model winds"), "vorticity from winds: ${v.note}")
     try { Models.compute("hrrr", RUN, 2, "pwat"); ok(false, "pwat should be unavailable") } catch (_: Models.Unavailable) {}
-    // precipitation type: reflectivity plus categorical flags
     fakeRun(listOf(Triple("REFC", "entire atmosphere", "2 hour fcst"), Triple("CSNOW", "surface", "2 hour fcst")))
     val pt = Models.compute("hrrr", RUN, 2, "ptype")
     val vals = pt.value.filter { !it.isNaN() }
@@ -159,10 +157,8 @@ private fun computeFields() {
 }
 
 private fun buckets() {
-    // GFS-style: 0-3 at hour 3, 0-6 at hour 6 -> 3-6 is the difference; each file holds the same message here
     fakeRun(listOf(Triple("APCP", "surface", "0-3 hour acc fcst"), Triple("APCP", "surface", "0-6 hour acc fcst")))
     val gfs = Models.MODELS.getValue("gfs")
-    // the fake serves both rows in every file, so hour 6 has 0-6 and hour 3 has 0-3
     val a = Models.increment(gfs, RUN, 0, 3)
     val b = Models.increment(gfs, RUN, 3, 6)
     val g = Grib2.decode(Grib2.messages(File(DATA, "model_packings.grib2").readBytes())[2])

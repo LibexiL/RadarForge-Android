@@ -5,10 +5,6 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.security.MessageDigest
 
-/**
- * JVM tests for the radar core (run with:  bash build.sh test).
- * Radar sample files are not in the repo; set RF_TESTDATA to a folder holding them.
- */
 private val failures = ArrayList<String>()
 private var checks = 0
 
@@ -117,7 +113,6 @@ private fun testBzip2(r: Map<String, Any?>) {
     println(String.format("       %.1f MB -> %.1f MB in %.0f ms", raw.size / 1e6, out.size / 1e6, ms))
     check(out.size == r["len"].num().toInt()) { "bz2 length ${out.size} vs ${r["len"]}" }
     check(sha(out) == r["sha"].str()) { "bz2 content differs" }
-    // truncated input keeps complete blocks and doesn't throw
     val part = Bzip2.decompress(raw, 0, raw.size / 3)
     check(part.size in 1 until out.size) { "truncated stream salvage ${part.size}" }
     check(part.contentEquals(out.copyOf(part.size))) { "salvaged bytes match" }
@@ -166,7 +161,6 @@ private fun testLevel2(f: File, r: Map<String, Any?>) {
         check(t.scans.size == tr["n"].num().toInt()) { "$name tilt $i scans" }
         check(t.moments().sorted() == tr["moments"].arr().map { it.str() }) { "$name tilt $i moments" }
     }
-    // a field can be built and sampled for every product present
     val t = tilts.first()
     for (p in Product.entries) {
         val sw = t.sweep(p.moment) ?: continue
@@ -179,7 +173,6 @@ private fun testLevel2(f: File, r: Map<String, Any?>) {
 }
 
 private fun testStreaming() {
-    // bucket-style file: AR2V header + bzip2 records
     val f = File(dataDir, "Level2_KDDC_20200823_204121.ar2v")
     if (f.exists()) {
         val bytes = f.readBytes()
@@ -196,7 +189,6 @@ private fun testStreaming() {
         val all = Level2.readStreaming(ByteArrayInputStream(bytes))
         check(all.sweeps.size == Level2.read(bytes).sweeps.size && all.complete) { "streaming full read" }
     }
-    // uncompressed archive (gunzipped NCDC file) falls back to reading everything
     val g = File(dataDir, "KTLX20130520_201643_V06.gz")
     if (g.exists()) {
         val bytes = java.util.zip.GZIPInputStream(g.inputStream()).readBytes()
@@ -206,7 +198,6 @@ private fun testStreaming() {
 }
 
 private fun testChunked() {
-    // split an AR2V file into header+records "chunks" and feed them one by one, as live mode does
     val f = File(dataDir, "Level2_KDDC_20200823_204121.ar2v")
     if (!f.exists()) return
     val bytes = f.readBytes()

@@ -5,13 +5,6 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/**
- * Dumps a scene (radar fields, meshes, colour tables, projected map layers) for
- * tools/glcheck/harness.html, which renders it with the app's own shaders in WebGL2
- * (GLSL ES 3.00, the same language as OpenGL ES 3.0 on phones).
- *
- *   java -cp ... com.libexil.radarforge.tests.ExportSceneKt <level2 file> <out dir> [products]
- */
 fun main(args: Array<String>) {
     val src = File(args[0])
     val out = File(args[1]).apply { mkdirs() }

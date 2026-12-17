@@ -1,11 +1,5 @@
 package com.libexil.radarforge.core
 
-/**
- * bzip2 decompressor (Android has none built in; every Level II record is bzip2).
- *
- * Handles multi-block and concatenated streams. A truncated stream (a live chunk
- * still being written) returns the blocks that were complete.
- */
 object Bzip2 {
     private class Eof : RuntimeException() {
         override fun fillInStackTrace(): Throwable = this
@@ -44,7 +38,7 @@ object Bzip2 {
         val perm = Array(MAX_GROUPS) { IntArray(MAX_ALPHA) }
         val minLens = IntArray(MAX_GROUPS)
         val maxLens = IntArray(MAX_GROUPS)
-        val lookup = Array(MAX_GROUPS) { IntArray(1 shl LOOKUP_BITS) }   // (sym << 8) | len, 0 = slow path
+        val lookup = Array(MAX_GROUPS) { IntArray(1 shl LOOKUP_BITS) }
 
         fun fill() {
             while (bitCount <= 56) {
@@ -68,7 +62,6 @@ object Bzip2 {
 
         fun bit(): Int = bits(1)
 
-        /** Next [n] bits without consuming them (zero-padded past the end of input). */
         fun peek(n: Int): Int {
             if (bitCount < n) fill()
             return if (bitCount >= n) ((bitBuf ushr (bitCount - n)) and ((1L shl n) - 1)).toInt()
@@ -95,7 +88,6 @@ object Bzip2 {
         fun run(): ByteArray {
             try {
                 while (true) {
-                    // stream header (streams may be concatenated)
                     if (end - pos < 4 && bitCount == 0) break
                     alignToByte()
                     val b = bits(8); val z = bits(8); val h = bits(8); val lvl = bits(8)
@@ -126,7 +118,6 @@ object Bzip2 {
                     if (pos >= end && bitCount < 32) break
                 }
             } catch (_: Eof) {
-                // truncated input: keep the blocks that were complete
             }
             return out.copyOf(outLen)
         }
@@ -249,7 +240,6 @@ object Bzip2 {
                 buildTables(g, alphaSize)
             }
 
-            // MTF / RLE2 decode into tt (low 8 bits = byte)
             java.util.Arrays.fill(unzftab, 0)
             val yy = IntArray(256) { it }
             val eob = nInUse + 1
@@ -305,7 +295,6 @@ object Bzip2 {
                 cftab[uc]++
             }
 
-            // walk + undo the initial run-length encoding (4 equal bytes + count)
             ensureOut(nblock + 1024)
             var tPos = tt[origPtr] ushr 8
             var last = -1

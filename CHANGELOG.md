@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.2 – 2026-12-17
+
+* The grey theme with the black map is now called **Graphite** (same colours). If you were using it, nothing changes.
+* Tidier source code, with no change to how anything works.
+
 ## 1.12.1 – 2026-12-05
 
 * Storm track cones are outlines only (no shading), so the radar underneath shows through.
@@ -260,7 +265,7 @@
   * Changing tilt or product reloads them for what's on screen. Only the part of each file that's
     missing is downloaded – going up a tilt doesn't fetch the lower ones again.
 * **Themes** (Settings → Theme, or press and hold the settings button): RadarForge Dark, Midnight Blue,
-  GR Classic, Nord, High Contrast and Daylight – the same six as RadarForge for PC – for the app and the map.
+  Graphite, Nord, High Contrast and Daylight – the same six as RadarForge for PC – for the app and the map.
   * An accent colour, and map text size (small to larger).
   * Follow the phone's dark mode: Daylight in light mode, your dark theme in dark mode.
   * Changing theme keeps the radar loaded and the map where it was.

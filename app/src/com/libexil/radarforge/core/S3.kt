@@ -4,11 +4,6 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
-/**
- * The NOAA / Unidata NEXRAD buckets on AWS (anonymous access):
- *   unidata-nexrad-level2         YYYY/MM/DD/SITE/SITEYYYYMMDD_HHMMSS_V06
- *   unidata-nexrad-level2-chunks  SITE/<volume 1-999>/YYYYMMDD-HHMMSS-<nnn>-<S|I|E>
- */
 object S3 {
     const val L2 = "unidata-nexrad-level2"
     const val CHUNKS = "unidata-nexrad-level2-chunks"
@@ -30,7 +25,6 @@ object S3 {
         return sb.toString()
     }
 
-    /** Threads for looking at several volume folders at once (finding the live volume). */
     private val probePool = Executors.newFixedThreadPool(8) { r -> Thread(r, "rf-s3").apply { isDaemon = true } }
 
     private val CONTENTS = Regex("<Contents>(.*?)</Contents>", RegexOption.DOT_MATCHES_ALL)
@@ -54,7 +48,6 @@ object S3 {
         return Listing(objs, prefixes, trunc, TOKEN.find(xml)?.groupValues?.get(1)?.let(::unescape))
     }
 
-    /** Lists everything under [prefix] (follows continuation pages); [startAfter]: only keys after it. */
     fun listAll(bucket: String, prefix: String, delimiter: String? = null, maxPages: Int = 10,
                 startAfter: String? = null): Listing {
         val objs = ArrayList<Obj>()
@@ -95,7 +88,6 @@ object S3 {
     private fun stampName(ms: Long): String = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
         .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(ms))
 
-    /** A day's archive files for [site]; with [afterMs], only those after that time (a much shorter listing). */
     fun listLevel2(site: String, dayMs: Long, afterMs: Long? = null): List<L2File> {
         val prefix = Time.ymd(dayMs) + "/" + site.uppercase() + "/"
         val after = afterMs?.let { prefix + site.uppercase() + stampName(it) }
@@ -105,12 +97,6 @@ object S3 {
     private class Recent(val site: String, val count: Int, val atMs: Long, val files: List<L2File>)
     private val recent = ConcurrentHashMap<String, Recent>()
 
-    /**
-     * The newest [count] archive volumes. Only the last couple of hours are listed (a whole day's listing
-     * is ~300 entries, sent again for every request); the full day, and yesterday, only when that's not enough
-     * (a radar that was down, or slow clear-air scans). A listing is reused for a few seconds, so the newest
-     * volume and the previous scans asked for together cost one request.
-     */
     fun latestLevel2(site: String, count: Int, now: Long = System.currentTimeMillis()): List<L2File> {
         val key = site.uppercase()
         recent[key]?.let { r -> if (now - r.atMs in 0..20_000 && r.count >= count) return r.files.takeLast(count) }
@@ -127,7 +113,6 @@ object S3 {
         return out
     }
 
-    /** Forget the remembered listing (e.g. a reload). */
     fun forgetListings() = recent.clear()
 
     // ---------------------------------------------------------------- live chunks
@@ -142,7 +127,6 @@ object S3 {
         return Chunk(key, m.groupValues[1].toInt(), m.groupValues[2], m.groupValues[3].toInt(), m.groupValues[4][0])
     }
 
-    /** Chunks of the newest volume using this number (numbers are reused every ~999 volumes). */
     fun newestChunks(objs: List<Obj>): List<Chunk> {
         val chunks = objs.mapNotNull { parseChunk(it.key) }
         if (chunks.isEmpty()) return emptyList()
@@ -158,12 +142,6 @@ object S3 {
             it.trimEnd('/').substringAfterLast('/').toIntOrNull()
         }.sorted()
 
-    /**
-     * Finds the newest volume number. The numbers form a rotated sorted sequence (1..999, wrapping): the stamps
-     * rise to the newest volume and then drop. Instead of a binary search (about a dozen requests one after
-     * another), 16 volumes spread over the range are looked at together; the newest lies between the newest of
-     * them and the next one, which is then looked at the same way – three rounds of parallel requests.
-     */
     fun findLatestVolume(nums: List<Int>, stampOf: (Int) -> String): Int? {
         val n = nums.size
         if (n == 0) return null
@@ -197,16 +175,11 @@ object S3 {
         }
     }
 
-    /** Newest stamp in a volume folder ("" when empty). */
     fun volumeStamp(site: String, volume: Int): String = listChunks(site, volume).lastOrNull()?.stamp ?: ""
 
     fun findLatestVolume(site: String): Int? =
         findLatestVolume(chunkVolumes(site)) { n -> volumeStamp(site, n) }
 
-    /**
-     * The newest volume, starting from [hint] (the last one seen): it and the next few are looked at
-     * together. Null when that doesn't settle it (the hint is too old) – then use [findLatestVolume].
-     */
     fun findLatestVolumeNear(site: String, hint: Int, nowMs: Long = System.currentTimeMillis()): Int? {
         val cands = (0..4).map { (hint - 1 + it) % 999 + 1 }              // hint .. hint+4, wrapping at 999
         val fs = cands.map { v -> probePool.submit<String> { volumeStamp(site, v) } }
@@ -215,7 +188,7 @@ object S3 {
         for (i in stamps.indices) if (stamps[i].isNotEmpty() && (best < 0 || stamps[i] > stamps[best])) best = i
         if (best < 0 || best == cands.size - 1) return null                 // all empty, or it may go further
         val t = parseStamp(stamps[best].replace("-", "")) ?: return null
-        if (nowMs - t > 20 * 60_000L) return null                           // stale: the radar moved on elsewhere
+        if (nowMs - t > 20 * 60_000L) return null
         return cands[best]
     }
 

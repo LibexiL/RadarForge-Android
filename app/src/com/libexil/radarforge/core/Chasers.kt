@@ -6,20 +6,16 @@ import java.util.TimeZone
 /** A storm chaser / spotter position from Spotter Network. */
 class Chaser(
     val name: String,                 // "Richard Gantt (K8RCG)"
-    val label: String,                // what Spotter Network shows on the map: "K8RCG"
+    val label: String,
     val lat: Double,
     val lon: Double,
     val timeMs: Long,                 // position time; 0 if unknown
-    val heading: Float?,              // direction of travel (degrees), null when stationary
-    val info: List<Pair<String, String>>,   // "Web" to "https://...", "Note" to "...", "Ham" to "147.52"
+    val heading: Float?,
+    val info: List<Pair<String, String>>,
 ) {
     val moving: Boolean get() = heading != null
 }
 
-/**
- * Spotter Network's public position feeds (GRLevelX placefiles, refreshed every minute,
- * free for non-commercial use). Phone numbers and e-mail addresses in the feed are not kept.
- */
 object Chasers {
     const val URL_ALL = "https://www.spotternetwork.org/feeds/gr.txt"
     const val URL_ACTIVE = "https://www.spotternetwork.org/feeds/gr-p.txt"
@@ -50,7 +46,6 @@ object Chasers {
                 }
             }
             if (heading == null && !stationary) {
-                // no text: the arrow icon (an icon without hover text) points the way
                 heading = o.icons.firstOrNull { it.text.isBlank() && pf.iconFiles[it.file]?.contains("Arrow", true) == true }?.angle
             }
             val label = o.texts.firstOrNull()?.takeIf { it.isNotBlank() } ?: name
@@ -59,7 +54,6 @@ object Chasers {
         return out
     }
 
-    /** "2026-10-01 21:59:38 UTC" -> epoch ms (0 if it isn't a time). */
     fun parseTime(s: String): Long {
         val m = Regex("""^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s*(UTC|Z|GMT)?$""").find(s.trim()) ?: return 0
         return try {

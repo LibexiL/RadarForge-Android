@@ -10,10 +10,6 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileNotFoundException
 
-/**
- * Hands the shared map picture to other apps (read-only, only files in cache/shots,
- * and only to apps the share sheet grants access to).
- */
 class ShotProvider : ContentProvider() {
     companion object {
         const val AUTHORITY = "com.libexil.radarforge.shots"

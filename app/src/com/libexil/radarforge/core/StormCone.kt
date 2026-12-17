@@ -8,10 +8,6 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.tan
 
-/**
- * A storm track cone: where a storm is headed over the next hour, as a widening fan with a cross line and a clock
- * time every quarter hour, and the towns inside it. Positions are km east / north of the radar.
- */
 class StormCone(val x0: Float, val y0: Float, val u: Float, val v: Float, val minutes: Float, marks: List<Float>) {
     val kmPerMin = hypot(u, v)
     val dx = if (kmPerMin > 0) u / kmPerMin else 0f
@@ -28,7 +24,6 @@ class StormCone(val x0: Float, val y0: Float, val u: Float, val v: Float, val mi
     private val radius get() = hypot(length, halfWidth(length))
     fun end(): FloatArray = at(radius, 0f)
 
-    /** Closed outline: down the left edge, round the far arc (centred on the storm), back up the right. */
     fun outline(steps: Int = 18): FloatArray {
         val w = halfWidth(length)
         val a = atan2(w, length)
@@ -44,7 +39,6 @@ class StormCone(val x0: Float, val y0: Float, val u: Float, val v: Float, val mi
         return out
     }
 
-    /** A cross line per mark: minutes, left end, right end (null at the far arc), centre. */
     class Chord(val minutes: Float, val left: FloatArray?, val right: FloatArray?, val centre: FloatArray)
 
     fun chords(): List<Chord> = marks.map { m ->
@@ -60,7 +54,6 @@ class StormCone(val x0: Float, val y0: Float, val u: Float, val v: Float, val mi
         return s >= 0 && hypot(s, t) <= radius && kotlin.math.abs(t) <= halfWidth(s)
     }
 
-    /** Whether (x, y) is within [tolKm] of the centre line (a tap on a cone has to hit it, so the warning around it stays tappable). */
     fun nearCentre(x: Float, y: Float, tolKm: Float): Boolean {
         val qx = x - x0; val qy = y - y0
         val s = (qx * dx + qy * dy).coerceIn(0f, radius)
@@ -86,7 +79,7 @@ class StormCone(val x0: Float, val y0: Float, val u: Float, val v: Float, val mi
     companion object {
         const val HALF_ANGLE = 20.0         // degrees each side of the motion
         const val START_KM = 3f
-        const val STRONG_DBZ = 50f          // storms this strong get a cone; weaker cells a thin track
+        const val STRONG_DBZ = 50f
         const val MIN_KMH = 8f
         const val MARK_MIN = 15
         const val FIRST_MARK_MIN = 6
@@ -94,7 +87,6 @@ class StormCone(val x0: Float, val y0: Float, val u: Float, val v: Float, val mi
 
         fun halfWidth(s: Float): Float = START_KM + s * tan(Math.toRadians(HALF_ANGLE)).toFloat()
 
-        /** Minutes from [startMs] to each quarter hour on the clock the cone marks (about the next hour). */
         fun marks(startMs: Long): List<Float> {
             val first = startMs + FIRST_MARK_MIN * 60_000L
             val c = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
@@ -111,7 +103,6 @@ class StormCone(val x0: Float, val y0: Float, val u: Float, val v: Float, val mi
             return out
         }
 
-        /** The cone for a storm now at (x, y) moving [uv] km/min, marked from [startMs]; null when too slow. */
         fun forStorm(x: Float, y: Float, uv: FloatArray?, startMs: Long): StormCone? {
             if (uv == null || speedKmh(uv) < MIN_KMH) return null
             val mk = marks(startMs)
@@ -123,7 +114,6 @@ class StormCone(val x0: Float, val y0: Float, val u: Float, val v: Float, val mi
         fun heading(uv: FloatArray): Double = (Math.toDegrees(atan2(uv[0].toDouble(), uv[1].toDouble())) + 360.0) % 360.0
         fun compass(deg: Double) = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[((deg % 360) / 45.0 + 0.5).toInt() % 8]
 
-        /** "25 mph" / "22 kt" / "40 km/h" following the distance units ("mi", "nm", "km"). */
         fun speedText(kmh: Float, units: String): String = when (units) {
             "nm" -> "${Math.round(kmh / 1.852f)} kt"
             "km" -> "${Math.round(kmh)} km/h"

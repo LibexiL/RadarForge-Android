@@ -16,7 +16,6 @@ import com.libexil.radarforge.ui.dpi
 object Pops {
     private fun lp(top: Int = 0) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = top }
 
-    /** Opens [key]'s pop-out, or closes it when it's already open (tapping the button again). */
     private fun toggle(a: MainActivity, key: String): Boolean {
         if (a.pops.isOpen && a.pops.key == key) { a.pops.close(); return false }
         if (a.sheets.isOpen) a.sheets.close()
@@ -28,7 +27,6 @@ object Pops {
         a.pops.onClosed = { a.markPicker(anchor, false); a.pops.onClosed = null }
     }
 
-    /** Every product with its full name and colours, plus the display options that go with them. */
     fun product(a: MainActivity) {
         if (!toggle(a, "product")) return
         val col = W.vCol(a)
@@ -54,7 +52,6 @@ object Pops {
         opened(a, a.productBtn)
     }
 
-    /** Every tilt of the scan, highest at the top, with step buttons that leave the pop-out open. */
     fun tilt(a: MainActivity) {
         if (!toggle(a, "tilt")) return
         val col = W.vCol(a)
@@ -116,7 +113,6 @@ object Pops {
         a.pops.show("tools", a.toolBtn, col, widthDp = 250f, above = true, alignEnd = true)
     }
 
-    /** Settings, looks, guides: what used to sit behind the settings button. */
     fun more(a: MainActivity) {
         if (!toggle(a, "more")) return
         val col = W.vCol(a)

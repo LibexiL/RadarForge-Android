@@ -44,7 +44,6 @@ private fun warningMerge() {
     ok(Alerts.URL_URGENT.contains("Tornado%20Warning,Severe%20Thunderstorm%20Warning"), "urgent url")
 }
 
-// a trimmed copy of www.spotternetwork.org/feeds/gr.txt (phone / e-mail replaced)
 private val SN_POSITIONS = """Refresh: 1
 Threshold: 999
 Title: Spotter Network Positions (96dpi) - All
@@ -81,7 +80,6 @@ private fun placefile() {
     ok(o.texts == listOf("Victor Florez"), "text ${o.texts}")
     ok(Placefile.fields("""0,0,000,6,6,"a, b, c"""") == listOf("0", "0", "000", "6", "6", "a, b, c"), "quoted commas")
     ok(Placefile.fields("0,0,3,2,15,") == listOf("0", "0", "3", "2", "15", ""), "trailing empty field")
-    // loose icons (outside Object blocks) carry their own position
     val loose = Placefile.parse("Icon: 35.5, -97.5, 0, 1, 2, \"Hail 1.00\"\nText: 36, -98, 1, \"Label\"")
     ok(loose.objects.size == 2 && loose.objects[0].lat == 35.5 && loose.objects[0].icons[0].text == "Hail 1.00", "loose icon")
 }
@@ -186,7 +184,6 @@ private fun spc() {
 }
 
 private fun measure() {
-    // Norman, OK -> Oklahoma City: about 30 km, a little west of north
     val b = Geo.bearingDeg(35.2226, -97.4395, 35.4676, -97.5164)
     ok(b > 340 && b < 352, "bearing $b")
     ok(near(Geo.bearingDeg(35.0, -97.0, 35.0, -96.0), 89.7, 0.5), "east")
@@ -198,7 +195,6 @@ private fun measure() {
     ok(near(Measure.pathKm(listOf(doubleArrayOf(35.0, -97.0), doubleArrayOf(35.0, -96.0), doubleArrayOf(36.0, -96.0))),
         Geo.distanceKm(35.0, -97.0, 35.0, -96.0) + Geo.distanceKm(35.0, -96.0, 36.0, -96.0), 1e-9), "path length")
 
-    // a storm moving east 60 km in 60 minutes past three towns
     val cities = ProjectedCities(floatArrayOf(30f, 15f, 45f, 70f, -5f), floatArrayOf(2f, -4f, 20f, 0f, 0f),
         intArrayOf(9000, 8000, 7000, 6000, 5000), arrayOf("Mid", "Early", "OffTrack", "Beyond", "Behind"))
     val e = Measure.etas(0f, 0f, 60f, 0f, 60.0, cities, 8.0)

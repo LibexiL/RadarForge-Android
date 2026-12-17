@@ -187,7 +187,6 @@ private fun loopEnough() {
         for (m in moments) {
             val sw = t.sweep(m)
             ok(sw != null && sw.complete, "tilt $tilt: $m complete")
-            // same data as reading the whole file (first scan at that angle)
             val ref = wholeTilts[Tilts.closest(wholeTilts, tilt)].scans.first().sweeps[m]!!
             ok(sw!!.nRays == ref.nRays && sw.moments.getValue(m).nGates == ref.moments.getValue(m).nGates, "tilt $tilt $m matches whole-file decode")
         }
@@ -223,7 +222,6 @@ private fun releases() {
     ok(Releases.parse("not json") == null, "bad json")
 }
 
-/** A sweep of [n] one-degree rays starting at [from]°, every gate holding [code]. */
 private fun sweepField(from: Int, n: Int, code: Int, sweepMs: Long, complete: Boolean): Field {
     val g = 4
     val az = FloatArray(n) { (from + it + 0.5f) % 360f }

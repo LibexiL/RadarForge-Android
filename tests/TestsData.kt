@@ -7,11 +7,6 @@ import java.net.*
 import java.text.SimpleDateFormat
 import java.util.*
 
-/**
- * The real DataManager against a fake S3 (archive files made from one sample file with new times):
- * picking a radar loads the newest volume and the previous scans, a higher tilt downloads only the
- * missing part of each file, another product comes from the cache.
- */
 private fun ok(cond: Boolean, msg: String) {
     if (!cond) throw AssertionError(msg)
 }
@@ -113,7 +108,6 @@ private fun previousScansLoad() {
         return sel
     }
     try {
-        // what the app does: onResume -> start(); picking a radar -> setSite + requestLoop
         dm.start()
         dm.setSite("KDDC")
         dm.requestLoop(10, 0.5f, setOf("REF"))
@@ -126,14 +120,12 @@ private fun previousScansLoad() {
         ok(l2.listFiles()!!.count { it.name.endsWith(".part") } == 10, "starts of the older files cached: ${l2.list()?.toList()}")
         ok(FakeS3.requests.count { it.startsWith("GET") } == 11, "one download per file: ${FakeS3.requests}")
         val mb1 = FakeS3.bytes
-        // a higher tilt: only the rest of each file is fetched
         FakeS3.requests.clear()
         dm.requestLoop(10, 1.5f, setOf("REF", "VEL"))
         waitLoop()
         ok(loop(1.5f, setOf("REF", "VEL")).size == 10, "10 scans at 1.5°")
         val ranged = FakeS3.requests.filter { it.startsWith("GET") }
         ok(ranged.size == 10 && ranged.all { it.contains("bytes=") }, "ranged downloads: $ranged")
-        // another product at the first tilt: from the cache, nothing downloaded
         FakeS3.requests.clear()
         val before = FakeS3.bytes
         dm.requestLoop(10, 0.5f, setOf("RHO"))

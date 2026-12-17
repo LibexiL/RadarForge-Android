@@ -1,6 +1,5 @@
 package com.libexil.radarforge
 
-/** Test stand-in for the app's log (App.kt needs Android). */
 object RfLog {
     val lines: MutableList<String> = java.util.Collections.synchronizedList(ArrayList<String>())
     var echo = false

@@ -32,22 +32,12 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Downloads and decodes radar data in the background:
- *  - the newest complete volume from the archive bucket (shown right away)
- *  - the volume being scanned now, chunk by chunk (new tilts appear as they arrive)
- *  - the previous scans for the loop (10 by default, loaded straight after a radar switch),
- *    reading each file only as far as the tilt on screen needs
- *  - NWS warnings, storm reports, storm chaser positions and SPC products ("feeds")
- * Results are published to [listener] on the main thread.
- */
 class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatArray>) {
     interface Listener {
         fun onVolumes()
         fun onFrames()
         fun onAlerts()
         fun onStatus(text: String, busy: Boolean, error: Boolean)
-        /** New data for a feed: "reports", "chasers", "outlook" or "mcd". */
         fun onFeed(name: String)
     }
 
@@ -58,12 +48,9 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         return ThreadFactory { r -> Thread(r, "$name-${n.incrementAndGet()}").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
     }
     private val pool = Executors.newFixedThreadPool(4, daemon("rf-net"))
-    // small downloads (live chunks), and the previous scans: each on threads of their own, so a long download
-    // never makes the live feed wait
     private val dlPool = Executors.newFixedThreadPool(6, daemon("rf-dl"))
     private val loopPool = Executors.newFixedThreadPool(3, daemon("rf-loop"))
-    private val sched = Executors.newScheduledThreadPool(4, daemon("rf-poll"))     // (live radar + three warning checks)
-    // storm reports, chasers and SPC have their own threads so a slow site never holds up the radar
+    private val sched = Executors.newScheduledThreadPool(4, daemon("rf-poll"))
     private val feedPool = Executors.newFixedThreadPool(2, daemon("rf-feed"))
     private val cacheDir = File(ctx.cacheDir, "l2").apply { mkdirs() }
     init { ChunkTracker.useStore(File(ctx.filesDir, "live_volumes.txt")) }
@@ -72,27 +59,22 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         private set
     private val gen = AtomicInteger()
 
-    /** The newest complete volume, and the one being scanned now (null when none newer). */
     @Volatile var complete: Volume? = null
         private set
     @Volatile var live: Volume? = null
         private set
-    /** Previous scans for the loop (any tilt; the activity picks the ones for the tilt on screen). */
     @Volatile var frames: List<LoopFrame> = emptyList()
         private set
-    /** Loop loading progress: scans ready / wanted (0 / 0 when idle). */
     @Volatile var loopReady = 0
         private set
     @Volatile var loopTotal = 0
         private set
-    /** Set when loading the previous scans failed (shown in the loop bar). */
     @Volatile var loopError: String? = null
         private set
     @Volatile var alerts: List<Alert> = emptyList()
         private set
     @Volatile var alertsTime = 0L
         private set
-    /** Every warning polygon over the previous scans' span, each with its time (so each scan shows its own). */
     @Volatile var alertHistory: List<Alert> = emptyList()
         private set
     @Volatile private var historyFromMs = Long.MAX_VALUE
@@ -116,7 +98,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
     fun setSite(newSite: String) {
         if (newSite == site && running) return
         val g: Int
-        // under the lock, so a job of the old radar that's mid-update can't put its data back afterwards
         synchronized(this) {
             site = newSite
             g = gen.incrementAndGet()
@@ -127,7 +108,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         loopReady = 0; loopTotal = 0; loopError = null
         retryDelayMs = 20_000L
         main.removeCallbacks(loopRetry)
-        // the loop request stays: its frames load for the new radar once its newest volume is in
         tracker = ChunkTracker(newSite, dlPool)
         archiveNewestMs = 0L
         post { listener?.onVolumes(); listener?.onFrames() }
@@ -137,7 +117,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         if (running) startLive()
     }
 
-    /** Starts the live feed for the current radar again (Reload). Keeps what's loaded. */
     fun reload() {
         if (site.isEmpty()) return
         tracker = ChunkTracker(site, dlPool)
@@ -152,20 +131,16 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         if (loopWanted != null) runLoopJob()
     }
 
-    /** When updates were last stopped (the app went to the background); 0: never. */
     @Volatile private var stoppedAt = 0L
 
     fun start() {
         if (running) return
         running = true
-        // back after a while: the volumes that finished meanwhile become the "previous volume" again, so a panel
-        // that falls back to it (e.g. velocity before the scan reaches it) isn't left showing a stale scan
         if (stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > 60_000) filledFor = -1
         startLive()
         startAlerts()
         startFeeds()
         if (loopWanted != null && !newestPending) runLoopJob()
-        // e.g. the app was opened offline: try the newest complete volume again
         if (site.isNotEmpty() && complete == null && !newestPending) {
             val g = gen.get()
             val s = site
@@ -197,12 +172,10 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
     // ------------------------------------------------------------------ newest archive volume
     @Volatile private var newestPending = false
 
-    /** Time of the newest archive file (0: not listed yet), so the live-feed fill doesn't fetch it again. */
     @Volatile private var archiveNewestMs = 0L
 
     private fun loadNewestArchive(s: String, g: Int) {
         try {
-            // listed together with the previous scans (one request for both)
             val files = S3.latestLevel2(s, maxOf(1, (loopWanted?.previous ?: 0) + 1))
             if (!current(g)) return
             val f = files.lastOrNull()
@@ -211,7 +184,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
                 status("No recent data for $s – the radar may be down", error = true)
                 return
             }
-            // show each tilt as soon as it's decoded (the lowest is on screen within a second or two)
             var shownElev = 0
             var shownAt = 0L
             val v = readCachedOrDownload(f, s, g, ChunkTracker.SKIP, null) { b ->
@@ -240,7 +212,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
             RfLog.e("$s archive load failed", e)
             if (current(g)) {
                 status(friendly(e), error = true)
-                // try again shortly (the live feed may fill in meanwhile)
                 main.postDelayed({
                     if (current(g) && running && complete == null && !newestPending) {
                         newestPending = true
@@ -251,13 +222,11 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         } finally {
             if (current(g)) {
                 newestPending = false
-                // the previous scans wait for the newest volume, so it shows first and isn't downloaded twice
                 if (loopWanted != null) runLoopJob()
             }
         }
     }
 
-    /** A volume still downloading becomes the one on screen while nothing better is there. */
     private fun showPartial(v: Volume, g: Int) {
         if (v.sweeps.isEmpty()) return
         v.complete = false
@@ -270,10 +239,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         post { listener?.onVolumes() }
     }
 
-    /**
-     * Reads an archive file from the disk cache or the bucket. With [enough] set, only
-     * the start of the file is downloaded (the cache keeps that part, marked ".part").
-     */
     private fun readCachedOrDownload(f: S3.L2File, s: String, g: Int, skip: Set<String>, keep: Set<String>?,
                                      enough: ((SweepBuilder) -> Boolean)?): Volume? {
         val full = File(cacheDir, f.name)
@@ -290,14 +255,12 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
                 return full.inputStream().buffered().use { Level2.readStreaming(it, s, null, skip, keep, enough ?: { false }) }
             }
             if (enough != null) {
-                // decode the cached start; if it holds enough, no download needed
                 var ok = false
                 val v = part.inputStream().buffered().use { input ->
                     Level2.readStreaming(input, s, null, skip, keep) { b -> enough(b).also { ok = it } }
                 }
                 if (ok) { part.setLastModified(System.currentTimeMillis()); return v }
             }
-            // not enough: download only the rest (a higher tilt doesn't fetch the lower ones again)
             cachedStart = try { part.readBytes() } catch (e: IOException) { null }
         }
         val url = S3.objectUrl(S3.L2, f.key)
@@ -305,7 +268,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         try {
             val copy = ByteArrayOutputStream(if (enough == null) f.size.toInt().coerceAtLeast(1 shl 16) else 4 shl 20)
             val stop: (SweepBuilder) -> Boolean = { b -> !current(g) || (enough?.invoke(b) ?: false) }
-            // 206: the server sent only the rest; anything else is the whole file again
             val resumed = cachedStart != null && c.responseCode == 206
             if (cachedStart != null && !resumed) RfLog.w("${f.name}: range not honoured, downloading it all")
             val body = Net.stream(c)
@@ -314,8 +276,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
             if (!current(g)) return null
             val bytes = copy.toByteArray()
             try {
-                // write to a unique temp file first: two jobs may fetch the same file at once
-                // (the prefix needs at least 3 characters, or Android refuses it)
                 if (v.complete || bytes.size.toLong() >= f.size) {
                     File.createTempFile("rfdl", ".tmp", cacheDir).apply { writeBytes(bytes); if (!renameTo(full)) delete() }
                     part.delete()
@@ -323,7 +283,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
                     File.createTempFile("rfdl", ".tmp", cacheDir).apply { writeBytes(bytes); if (!renameTo(part)) delete() }
                 }
             } catch (e: Exception) {
-                // a cache problem must never throw away data that was just downloaded
                 RfLog.w("cache write failed: ${e.message}")
             }
             trimCache()
@@ -377,7 +336,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
                     status("")
                 }
             } catch (e: Throwable) {
-                // Throwable: an OutOfMemoryError must not silently end live updates
                 failures++
                 RfLog.w("$s live poll failed: $e")
                 if (failures >= 2 && current(g)) status(if (e is Exception) friendly(e) else "Low on memory – retrying", error = true)
@@ -387,11 +345,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
 
     @Volatile private var filledFor = -1
 
-    /**
-     * The archive lags the radar by 5-15 minutes. The last couple of finished volumes are still in the chunk
-     * bucket, though: take those that are newer than the archive's newest, so the newest complete scan and the
-     * loop have no gap.
-     */
     private fun fillRecent(s: String, g: Int, liveVol: Int) {
         try {
             val t0 = System.currentTimeMillis()
@@ -422,7 +375,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         }
     }
 
-    /** Finished volumes before [liveVol] in the chunk bucket that are newer than [afterMs], newest first. */
     private fun recentChunkVolumes(s: String, liveVol: Int, afterMs: Long, max: Int): List<List<S3.Chunk>> {
         val out = ArrayList<List<S3.Chunk>>()
         var v = S3.prevVolume(liveVol)
@@ -443,7 +395,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
     @Volatile private var loopWanted: LoopRequest? = null
     private val loopRunning = AtomicBoolean(false)
 
-    /** Keeps the [previous] scans before the newest loaded, at [tilt], holding [moments]. */
     fun requestLoop(previous: Int, tilt: Float, moments: Set<String>) {
         val req = LoopRequest(previous, tilt, moments)
         val old = loopWanted
@@ -453,7 +404,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         if (!newestPending && running) runLoopJob()
     }
 
-    /** Stops loading previous scans (what's loaded stays until the radar changes). */
     fun stopLoop() {
         loopWanted = null
         main.removeCallbacks(loopRetry)
@@ -462,7 +412,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
 
     val loopActive: Boolean get() = loopWanted != null
 
-    /** A volume just finished (live feed or archive): it becomes the newest loop frame at once. */
     private fun addCompleteToLoop(v: Volume, g: Int) {
         val req = loopWanted ?: return
         if (!current(g)) return
@@ -483,7 +432,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         }
     }
 
-    /** The request the last loop job finished (so a request that slipped in at its very end isn't lost). */
     @Volatile private var loopDone: LoopRequest? = null
     @Volatile private var retryDelayMs = 20_000L
     private val loopRetry = Runnable { if (loopWanted != null && running) { loopError = null; runLoopJob() } }
@@ -493,23 +441,19 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
             while (current(g) && running) {
                 val req = loopWanted ?: break
                 if (req.previous <= 0) { loopDone = req; break }
-                // one more than wanted: the newest file is usually the volume shown as "now"
                 val files = S3.latestLevel2(s, req.previous + 1)
                 if (files.isEmpty()) { loopError = "No earlier scans found for $s"; break }
                 if (!current(g)) break
-                // scans newer than the archive's newest (it lags): from the live feed's chunk bucket
                 val liveVol = tracker?.currentVolume
                 val gap = if (liveVol == null) emptyList() else try {
                     recentChunkVolumes(s, liveVol, files.last().timeMs, 3)
                 } catch (e: Exception) { emptyList() }
-                // those count towards the scans wanted: fewer archive files are needed
                 val newestFirst = files.reversed().take(maxOf(1, req.previous + 1 - gap.size))
                 loopTotal = newestFirst.size + gap.size
                 loopReady = 0
                 post { listener?.onFrames() }
                 fun covered(t: Long) = frames.any { Math.abs(it.timeMs - t) < LoopSupport.SAME_SCAN_MS && it.covers(req.tilt, req.moments) }
                 fun wanted() = current(g) && loopWanted === req && running
-                // three downloads side by side, newest first; frames are added as each one finishes
                 val tasks = ArrayList<java.util.concurrent.Future<Volume?>?>()
                 for (chunks in gap) {
                     val t = chunks[0].timeMs
@@ -564,22 +508,18 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
             val want = loopWanted
             when {
                 want == null || newestPending || !running -> {}
-                // something failed (e.g. offline): try the missing scans again later, backing off
                 current(g) && loopError != null -> {
                     loopReady = 0; loopTotal = 0
                     main.removeCallbacks(loopRetry)
                     main.postDelayed(loopRetry, retryDelayMs)
                     retryDelayMs = minOf(retryDelayMs * 2, 5 * 60_000L)
                 }
-                // an old radar's job, or a new request arrived as this one was finishing
                 !current(g) || want !== loopDone -> main.post { runLoopJob() }
             }
         }
     }
 
     // ------------------------------------------------------------------ warnings
-    // three live sources, merged: every kind drawn once a minute, the urgent ones every 10 s from the NWS and every
-    // 15 s from Iowa State (whichever has a new warning first puts it on the map)
     @Volatile private var alertsFull: List<Alert> = emptyList()
     @Volatile private var alertsFast: List<Alert>? = null
     @Volatile private var alertsIem: List<Alert> = emptyList()
@@ -608,7 +548,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
                     Net.getText(Alerts.URL, 30_000, "application/geo+json")
                 } catch (e: Net.HttpError) {
                     if (e.code != 400) throw e
-                    // the server didn't accept the list of event types: use the whole feed
                     if (!alertsFilterRejected) RfLog.w("alert filter rejected, using the full feed")
                     alertsFilterRejected = true
                     Net.getText(Alerts.URL_ALL, 45_000, "application/geo+json")
@@ -630,7 +569,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
                 synchronized(this) { alertsFast = a; fastAtMs = t }
                 publishAlerts()
             } catch (e: Throwable) {
-                // (the next quick check is seconds away; the full list still comes every minute)
             }
         }, 10, 10, TimeUnit.SECONDS)
         iemTask = sched.scheduleWithFixedDelay({
@@ -643,8 +581,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         }, 5, 15, TimeUnit.SECONDS)
     }
 
-    /** The warnings of the previous scans' span (Iowa State), fetched again every few minutes while there are
-     *  previous scans; [force]: now (e.g. the first previous scans just came in). */
     fun loadAlertHistory(force: Boolean) {
         val fr = frames
         if (!wantAlerts || fr.isEmpty() || historyBusy) return
@@ -688,7 +624,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
     @Volatile var mcdTime = 0L
         private set
 
-    // what to fetch (set from the settings on the main thread)
     @Volatile var wantReports = false
     @Volatile var reportHours = 6
     @Volatile var wantSpotterReports = true
@@ -702,12 +637,10 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         private set
     @Volatile var wantMcd = false
 
-    /** A feed fetched every [periodMs] while it's wanted; failures retry sooner. */
     private inner class Feed(val name: String, val periodMs: Long, val wanted: () -> Boolean, val job: () -> Unit) {
         @Volatile var due = 0L
         @Volatile var busy = false
         @Volatile var failures = 0
-        /** Fetch again as soon as the current fetch ends (its settings changed meanwhile). */
         @Volatile var again = false
 
         @Synchronized
@@ -750,7 +683,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         feedTask = sched.scheduleWithFixedDelay({ for (f in feeds.values) f.tick(false) }, 0, 5, TimeUnit.SECONDS)
     }
 
-    /** Fetches a feed now (it was just turned on, or its settings changed). */
     fun refreshFeed(name: String) {
         val f = feeds[name] ?: return
         f.due = 0
@@ -769,7 +701,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         if (hours != reportHours || withSn != wantSpotterReports) { feeds.getValue("reports").again = true; return }   // settings changed meanwhile
         val now = System.currentTimeMillis()
         val cut = now - hours * 3_600_000L
-        // a source that failed this time keeps its previous reports
         val all = (lsr ?: reports.filter { it.origin != "Spotter Network" }) + (sn ?: reports.filter { it.origin == "Spotter Network" })
         reports = all.filter { it.timeMs == 0L || it.timeMs >= cut }.sortedByDescending { it.timeMs }
         reportsTime = now
@@ -795,7 +726,7 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
             try {
                 val areas = Spc.parseOutlook(Net.getText(url, 20_000, "application/geo+json", attempts = 1))
                 if (areas.isNotEmpty()) { got = areas; break }
-                if (got == null) got = areas          // not issued yet (or no thunder anywhere): try the one before
+                if (got == null) got = areas
             } catch (e: Exception) {
                 last = e
             }
@@ -818,7 +749,6 @@ class DataManager(ctx: Context, @Volatile var countyRings: (Int) -> List<FloatAr
         post { listener?.onFeed("mcd") }
     }
 
-    /** Stops every thread (the activity is going away). */
     fun shutdown() {
         stop()
         gen.incrementAndGet()

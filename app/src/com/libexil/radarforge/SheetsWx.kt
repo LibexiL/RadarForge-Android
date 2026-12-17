@@ -24,7 +24,6 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
-/** The 1.7 sheets: Layers (with presets), Models, Tropical. */
 object SheetsWx {
     private fun lp(top: Int = 0) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = top }
 
@@ -51,7 +50,6 @@ object SheetsWx {
             "winter" -> { p.setWarnGroup("winter", true); p.setReportGroup("winter", true) }
             "tropical" -> p.setWarnGroup("tropical", true)
         }
-        // precipitation type in the active panel for winter; back to reflectivity otherwise
         val prods = p.panelProducts.toMutableList()
         if (ps.ptype) { if (Product.PTYPE !in prods.take(a.state.panelCount)) prods[a.state.activePanel.coerceIn(0, 3)] = Product.PTYPE }
         else for (i in prods.indices) if (prods[i] == Product.PTYPE) prods[i] = Product.REF
@@ -64,7 +62,6 @@ object SheetsWx {
     }
 
     // ------------------------------------------------------------------ the Layers sheet
-    /** A section with a header that collapses (remembered). */
     private fun section(a: MainActivity, col: LinearLayout, id: String, title: String, build: (LinearLayout) -> Unit) {
         val p = a.prefs
         val body = W.vCol(a)
@@ -107,7 +104,6 @@ object SheetsWx {
         col.addView(W.note(a, ps.tip + ". Change any switch below afterwards."), lp(a.dpi(4f)))
     }
 
-    /** Buttons that open the Models view on a set of maps (several panels) or one field. */
     private fun modelButtons(a: MainActivity, c: LinearLayout, sets: List<Triple<String, List<String>, Pair<String?, String?>>>,
                              singles: List<Pair<String, String>>, model: String? = null, region: String? = null) {
         for ((label, fields, mr) in sets) c.addView(W.button(a, label, primary = false) {
@@ -119,7 +115,6 @@ object SheetsWx {
         c.addView(W.note(a, "These open the Models view (Radar at the top goes back). Press and hold a map to read its values."), lp(a.dpi(4f)))
     }
 
-    /** Layers: the weather sheets first, then the layers for any weather. */
     fun layers(a: MainActivity) {
         val p = a.prefs
         val col = W.vCol(a)
@@ -305,7 +300,6 @@ object SheetsWx {
         a.sheets.show("Models", col, fullHeight = true)
     }
 
-    /** Every field, grouped, with what it shows: picks the active panel's field. */
     fun modelFields(a: MainActivity) {
         val mm = a.models
         val p = a.prefs
@@ -396,7 +390,6 @@ object SheetsWx {
     private fun movement(s: Tropical.Storm): String =
         if (s.moveDir != null && s.moveKt != null && s.moveKt > 0) "Moving ${Geo.compass(s.moveDir)} at ${s.moveKt.toInt()} kt" else "Stationary"
 
-    /** "Closest to you Thu 3 PM, 40 mi" (or null without a location). */
     private fun etaLine(a: MainActivity, s: Tropical.Storm): String? {
         val loc = a.lastLocation ?: return null
         val ar = Tropical.arrival(s, loc.latitude, loc.longitude) ?: return null

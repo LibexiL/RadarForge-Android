@@ -7,13 +7,6 @@ import java.io.EOFException
 import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
-/**
- * NEXRAD Level II decoder: Archive II files (AR2V), AWS real-time chunks (S/I/E),
- * message 31 (2008+, super-res, dual-pol) and legacy message 1.
- *
- * Gate data stays as raw 8/16-bit codes; value = (code - offset) / scale, with
- * code 0 = below threshold and 1 = range folded.
- */
 class Moment(
     val name: String,
     val nRays: Int,
@@ -22,7 +15,7 @@ class Moment(
     val gateSpacing: Float,    // km
     val scale: Float,
     val offset: Float,
-    val data8: ByteArray?,     // nRays * nGates, row = ray (collection order)
+    val data8: ByteArray?,
     val data16: CharArray?,
 ) {
     val wordBits: Int get() = if (data16 != null) 16 else 8
@@ -89,11 +82,6 @@ private class Radial(
     val azRes: Float, val nyquist: Float, val unamb: Float, val moments: Map<String, RadialMoment>,
 )
 
-/**
- * Accumulates radials (possibly across several live chunks or records) into sweeps.
- * Moments named in [skip] are not stored (saves memory for ones that are never shown)
- * and [keep], when not null, limits storage to those moments.
- */
 class SweepBuilder(private val skip: Set<String> = emptySet(), private val keep: Set<String>? = null) {
     var icao: String = ""
         private set
@@ -104,9 +92,8 @@ class SweepBuilder(private val skip: Set<String> = emptySet(), private val keep:
     private var height = 0.0
     private var vcp = 0
     private val groups = ArrayList<Pair<Int, ArrayList<Radial>>>()
-    private val built = HashMap<Int, Pair<Int, Sweep>>()   // closed group -> (radial count, sweep)
+    private val built = HashMap<Int, Pair<Int, Sweep>>()
 
-    /** Highest RDA elevation number seen so far (streaming callers stop early with it). */
     val lastElevNum: Int get() = if (groups.isEmpty()) 0 else groups.last().first
     var sawEndOfVolume = false
         private set
@@ -148,7 +135,6 @@ class SweepBuilder(private val skip: Set<String> = emptySet(), private val keep:
         icao = Bytes.ascii(h, 20, 4).trim { it <= ' ' }
     }
 
-    /** One LDM record (bzip2 compressed, or raw messages). */
     fun addRecord(rec: ByteArray, off: Int = 0, len: Int = rec.size) {
         if (Bzip2.isBzip2(rec, off)) {
             val msgs = try { Bzip2.decompress(rec, off, len) } catch (e: Bzip2.Error) { return }
@@ -182,8 +168,6 @@ class SweepBuilder(private val skip: Set<String> = emptySet(), private val keep:
         val ms = Bytes.u32(b, p + 4)
         val mjd = Bytes.u16(b, p + 8)
         val az = Bytes.f32(b, p + 12)
-        // layout: id(4) ms(4) mjd(2) azNum(2) az(4) comp(1) spare(1) len(2) azRes(1) status(1)
-        //         elevNum(1) cut(1) elev(4) blank(1) azIdx(1) nBlocks(2)  = 32 bytes
         val azResCode = Bytes.u8(b, p + 20)
         val status = Bytes.u8(b, p + 21)
         val elevNum = Bytes.u8(b, p + 22)
@@ -276,7 +260,6 @@ class SweepBuilder(private val skip: Set<String> = emptySet(), private val keep:
         }
     }
 
-    /** An elevation finished: build its sweep now and let the raw radials go (halves peak memory). */
     private fun closeGroup(gi: Int) {
         val (en, rads) = groups[gi]
         if (rads.size >= 10 && gi !in built) assemble(0, en, rads)?.let { built[gi] = rads.size to it }
@@ -293,7 +276,7 @@ class SweepBuilder(private val skip: Set<String> = emptySet(), private val keep:
             val closed = built[gi]
             val sw: Sweep
             if (gi < lastGi) {
-                sw = closed?.second ?: continue          // closed elevations were built when they ended
+                sw = closed?.second ?: continue
                 sw.complete = true
             } else {
                 if (rads.size < 10) continue
@@ -304,7 +287,7 @@ class SweepBuilder(private val skip: Set<String> = emptySet(), private val keep:
             sweeps.add(sw)
         }
         var t = headerMs
-        if (t < 631_152_000_000L) t = sweeps.firstOrNull()?.startMs ?: System.currentTimeMillis()   // before 1990: unusable
+        if (t < 631_152_000_000L) t = sweeps.firstOrNull()?.startMs ?: System.currentTimeMillis()
         val lastRads = groups.lastOrNull()?.second
         val complete = lastRads != null && lastRads.isNotEmpty() && lastRads.last().status == 4
         return Volume(icao.ifEmpty { siteHint }, t, lat, lon, height, vcp, sweeps, complete)
@@ -324,7 +307,6 @@ class SweepBuilder(private val skip: Set<String> = emptySet(), private val keep:
                 if (m.nGates > maxG) maxG = m.nGates
             }
             if (ref == null || maxG == 0) continue
-            // find the last gate holding data so empty range isn't stored
             var used = 0
             val wide = ref.wordBits == 16
             for (r in rads) {
@@ -377,11 +359,6 @@ object Level2 {
         return b.build(siteHint).also { it.complete = true }
     }
 
-    /**
-     * Read an Archive II file from a stream record by record, stopping as soon as
-     * [enough] says the sweeps needed so far are complete. Every byte read is copied
-     * to [copy] (so a partial download can be cached and resumed).
-     */
     fun readStreaming(input: InputStream, siteHint: String = "", copy: ByteArrayOutputStream? = null,
                       skip: Set<String> = emptySet(), keep: Set<String>? = null,
                       enough: (SweepBuilder) -> Boolean = { false }): Volume {
@@ -396,7 +373,6 @@ object Level2 {
         copy?.write(head)
         val tag = Bytes.ascii(head, 0, 4)
         if (tag != "AR2V" && tag != "ARCH") {
-            // not record-structured (gzip / whole-file bzip2 / legacy): read everything
             val rest = din.readBytes()
             copy?.write(rest)
             b.addBytes(head + rest)
@@ -413,7 +389,6 @@ object Level2 {
             }
             if (firstRecord) {
                 firstRecord = false
-                // records are "size + BZh..."; anything else is an uncompressed message stream
                 val peek = ByteArray(4)
                 val n = din.read(peek)
                 if (n < 4 || !Bzip2.isBzip2(peek)) {

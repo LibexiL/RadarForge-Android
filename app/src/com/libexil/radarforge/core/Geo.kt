@@ -10,7 +10,6 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Radar beam geometry (4/3 earth) and the radar-centred azimuthal equidistant projection (km). */
 object Geo {
     const val EARTH_R = 6371.0
     const val AE = EARTH_R * 4.0 / 3.0
@@ -32,7 +31,6 @@ object Geo {
         return AE * asin((slantKm * cos(th) / (AE + h)).coerceIn(-1.0, 1.0))
     }
 
-    /** Projection centred at (lat0, lon0); results in km, x east, y north. */
     class Aeqd(val lat0: Double, val lon0: Double) {
         private val p0 = Math.toRadians(lat0)
         private val sp0 = sin(p0)
@@ -85,7 +83,6 @@ object Geo {
 
     fun azimuthDeg(x: Double, y: Double): Double = (Math.toDegrees(atan2(x, y)) + 360.0) % 360.0
 
-    /** Initial great-circle bearing from point 1 to point 2, degrees clockwise from north. */
     fun bearingDeg(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val p1 = Math.toRadians(lat1); val p2 = Math.toRadians(lat2)
         val dl = Math.toRadians(lon2 - lon1)
@@ -94,7 +91,6 @@ object Geo {
         return (Math.toDegrees(atan2(y, x)) + 360.0) % 360.0
     }
 
-    /** The point [distKm] away from (lat, lon) along [bearingDeg]: (lat, lon). */
     fun destination(lat: Double, lon: Double, bearingDeg: Double, distKm: Double): DoubleArray {
         val d = distKm / EARTH_R
         val th = Math.toRadians(bearingDeg)
@@ -104,7 +100,6 @@ object Geo {
         return doubleArrayOf(Math.toDegrees(p2), (Math.toDegrees(l2) + 540.0) % 360.0 - 180.0)
     }
 
-    /** A distance in the chosen units: "mi", "km" or "nm". Finer steps when short. */
     fun distText(km: Double, units: String): String {
         val (v, u) = when (units) { "km" -> km to "km"; "nm" -> km * 0.539957 to "nm"; else -> km * 0.621371 to "mi" }
         return when {
@@ -114,14 +109,12 @@ object Geo {
         }
     }
 
-    /** A speed given in km/h in the chosen velocity units: "kts", "mph" or "m/s". */
     fun speedText(kmh: Double, units: String): String = when (units) {
         "mph" -> String.format(Locale.US, "%.0f mph", kmh * 0.621371)
         "m/s" -> String.format(Locale.US, "%.0f m/s", kmh / 3.6)
         else -> String.format(Locale.US, "%.0f kts", kmh / 1.852)
     }
 
-    /** Even-odd point-in-polygon over lon,lat rings (holes and multi-part shapes both work). */
     fun ringsContain(rings: List<FloatArray>, lat: Double, lon: Double): Boolean {
         var inside = false
         for (r in rings) {
@@ -138,7 +131,6 @@ object Geo {
         return inside
     }
 
-    /** Bounding box of lon,lat rings: [minLat, maxLat, minLon, maxLon]. */
     fun ringsBox(rings: List<FloatArray>): FloatArray {
         var a = 999f; var b = -999f; var c = 999f; var d = -999f
         for (r in rings) {
@@ -163,7 +155,6 @@ object Time {
 
     fun iso(ms: Long): String = fmt("yyyy-MM-dd HH:mm:ss'Z'").format(java.util.Date(ms))
     fun hmsZ(ms: Long): String = fmt("HH:mm:ss'Z'").format(java.util.Date(ms))
-    /** [ms] formatted in UTC with a pattern ("yyyy_MM_dd"). */
     fun fmtUtc(ms: Long, pattern: String): String = fmt(pattern).format(java.util.Date(ms))
     fun hmZ(ms: Long): String = fmt("HH:mm'Z'").format(java.util.Date(ms))
     fun isoMinute(ms: Long): String = fmt("yyyy-MM-dd'T'HH:mm'Z'").format(java.util.Date(ms))
@@ -183,7 +174,6 @@ object Time {
         }
     }
 
-    /** Parses ISO-8601 like 2026-09-30T19:41:00-05:00 or ...Z; 0 on failure. */
     fun parseIso(s: String?): Long {
         if (s.isNullOrBlank()) return 0
         val formats = arrayOf("yyyy-MM-dd'T'HH:mm:ssXXX", "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "yyyy-MM-dd'T'HH:mmXXX")

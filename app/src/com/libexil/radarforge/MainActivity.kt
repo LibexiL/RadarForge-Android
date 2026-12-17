@@ -104,7 +104,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     lateinit var dm: DataManager
     /** Dealiased velocity and Σ trails, made in the background. */
     lateinit var derived: DerivedFields
-    /** The Models view (HRRR, NAM, RAP, GFS maps). */
     lateinit var models: ModelsMode
     /** Winter and tropical layers on the radar map. */
     lateinit var wx: WeatherLayers
@@ -122,10 +121,8 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     var geo: SiteGeo? = null
     private var rings: ProjectedLayer? = null
     private var alertLayers: List<LayerDraw> = emptyList()
-    /** The scan whose warnings are shown (null: the newest, so what's in force now). */
     private var alertTimeShown: Long? = null
-    private val alertProj = HashMap<String, Pair<Any, ProjectedLayer>>()     // warning id -> (projection, outline)
-    // new warnings flash for a few seconds (and upgraded ones, e.g. a tornado warning becoming "observed")
+    private val alertProj = HashMap<String, Pair<Any, ProjectedLayer>>()
     private var knownAlerts: Map<String, Float>? = null
     private val flashing = HashMap<String, LongArray>()                      // event key -> [start, end] ms
     private val flashTick = object : Runnable {
@@ -143,11 +140,9 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     }
     private var spcLayers: List<LayerDraw> = emptyList()
     var visibleAlerts: List<Alert> = emptyList()
-    /** Storm reports near the radar that pass the filters (what's drawn). */
     var visibleReports: List<StormReport> = emptyList()
 
     var tilts: List<Tilt> = emptyList()
-    // big enough for every loop frame of every panel, so playback never rebuilds fields
     private val fieldCache = object : LinkedHashMap<String, Field>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Field>?) =
             size > maxOf(24, (prefs.previousScans + 1) * state.panelCount + 12)
@@ -191,7 +186,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     private var statusError = false
 
     // ---------------------------------------------------------------- lifecycle
-    /** What survives a theme change (the activity is rebuilt, the data isn't). */
     private class Retained(val dm: DataManager, val derived: DerivedFields, val basemap: Basemap?, val sites: List<Site>,
                            val siteId: String?, val cx: Float, val cy: Float, val scale: Float, val activePanel: Int, val reopen: String?)
     private var reopenSheet: String? = null
@@ -209,7 +203,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         storms = StormTracks(this)
         models = ModelsMode(this)
         com.libexil.radarforge.core.Models.cacheDir = java.io.File(cacheDir, "models")
-        // the phone's memory decides how many decoded model fields stay loaded
         com.libexil.radarforge.core.Models.gridCells = (Runtime.getRuntime().maxMemory() / 4 / 4 / 3).coerceIn(4_000_000L, 20_000_000L)
         buildViews()
         overlay.decor = wx.decors + storms.Decor()
@@ -236,13 +229,10 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         }
     }
 
-    /** Sets the theme's colours (and the system bars) before any view is built. */
     private fun applyTheme() {
         Themes.apply(currentTheme(), prefs.accent)
         try {
             if (edgeToEdge) {
-                // the map runs under the system bars (Android 11+; required from Android 15): bars see-through,
-                // their icons dark on light themes and light on dark ones
                 @Suppress("DEPRECATION")
                 window.statusBarColor = Color.TRANSPARENT
                 @Suppress("DEPRECATION")
@@ -270,10 +260,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
 
     private fun currentTheme() = Themes.resolve(prefs.theme, prefs.followSystemTheme, systemDark())
 
-    /**
-     * Rebuilds the screen in the new colours, keeping the radar data, the view and the open sheet
-     * ([reopen]: "themes" reopens the theme picker).
-     */
     fun restyle(reopen: String? = null) {
         reopenSheet = reopen
         prefs.mapScale = state.scale
@@ -286,7 +272,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         return Retained(dm, derived, basemap, sites, site?.id, state.cx, state.cy, state.scale, state.activePanel, reopenSheet)
     }
 
-    /** After a theme change: the same radar, data and view. */
     private fun restore(k: Retained) {
         basemap = k.basemap
         sites = k.sites
@@ -311,7 +296,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         wx.start()
         main.removeCallbacks(statusTick)
         main.postDelayed(statusTick, 30_000)
-        // e.g. back on Wi-Fi: the previous scans may load now
         if (site != null) requestLoopFrames()
         Updater.onResume(this)
     }
@@ -345,10 +329,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         stopLiveLocation()
     }
 
-    /**
-     * In the background and Android is short of memory: drop what is quick to make again (cached fields,
-     * derived products, decoded model grids), so the app is less likely to be closed. The radar data stays.
-     */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         @Suppress("DEPRECATION")
@@ -368,7 +348,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         root.post { updateArea(); requestRender() }
     }
 
-    /** Keeps "3 min ago" (and its colour) current. */
     private val statusTick = object : Runnable {
         override fun run() {
             updateStatusLine()
@@ -376,8 +355,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         }
     }
 
-    /** Back closes what's open, one step at a time (pop-out, sheet, inspector, Models, tools, loop);
-     *  with nothing open the app goes to the background. True when back did something in the app. */
     private fun backStep(): Boolean {
         when {
             pops.isOpen -> pops.close()
@@ -391,8 +368,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         return true
     }
 
-    // Android 13+: the back gesture comes through this callback (Android 16 no longer calls onBackPressed for
-    // apps that target it). Older versions use onBackPressed below.
     private var backCallback: Any? = null
 
     private fun registerBack() {
@@ -408,14 +383,11 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     }
 
     // ---------------------------------------------------------------- edge to edge
-    /** Android 11+: the window reaches under the status and navigation bars (Android 15 requires it). */
     private val edgeToEdge get() = Build.VERSION.SDK_INT >= 30
 
-    /** The system bars and display cutout (px) the floating bars and cards keep clear of. */
     private val sysInsets = android.graphics.Rect()
     private var imeInset = 0
 
-    /** Dark icons in the system bars on light themes, light ones on dark themes (Android 11+). */
     private fun applyBarIcons() {
         if (!edgeToEdge) return
         val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
@@ -487,7 +459,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         updateLearnCard()
     }
 
-    /** Starts the live feed again and reloads anything missing (Settings, or the radar list). */
     fun reloadData() {
         dm.reload()
         dm.refreshNow()
@@ -504,7 +475,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         rebuild()
     }
 
-    /** Tells the data manager which feeds to fetch; anything just turned on is fetched now. */
     fun applyFeedPrefs() {
         val before = mapOf("reports" to dm.wantReports, "chasers" to dm.wantChasers, "outlook" to dm.wantOutlook, "mcd" to dm.wantMcd)
         dm.reportHours = prefs.reportHours
@@ -568,7 +538,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
             tilts = emptyList()
             stopLoop()
             overlay.hideInspector()
-            // the old map outlines are centred on the old radar: hide them until the new ones are ready
             geo = null
             overlay.cities = null
             overlay.sites = emptyList()
@@ -578,11 +547,10 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
             alertLayers = emptyList()
             spcLayers = emptyList()
             overlay.reports = emptyList(); overlay.chasers = emptyList(); overlay.mcds = emptyList(); overlay.outlookLabels = emptyList()
-            overlay.resetTools()          // measurements are in the old radar's coordinates
+            overlay.resetTools()
         }
         if (resetView) { state.cx = 0f; state.cy = 0f }
         if (!keepData) dm.setSite(s.id)
-        // the previous scans load as soon as the newest volume is in
         requestLoopFrames()
         updateStatusLine()
         val bm = basemap ?: return
@@ -646,7 +614,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         }
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
 
-        // ---- top: floating pills over the map (radar + status, Radar | Models, warnings / layers / more)
         topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -700,7 +667,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         topBar.addView(icons, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpi(6f) })
         root.addView(topBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
-        // ---- bottom: tool / loop cards and one floating dock (product, tilt | panels, loop, tools)
         bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dpi(10f), 0, dpi(10f), dpi(10f))
@@ -766,7 +732,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         bottomBar.addView(modelsBar, LinearLayout.LayoutParams(-1, -2))
         root.addView(bottomBar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
 
-        // My location: a round button on the map, just above the dock
         locateBtn = W.iconButton(this, Icon.LOCATE, "My location (tap again to stop following)") { locateMe() }.apply {
             background = ripple(rounded(Themes.withAlpha(C.panel, 0xdc), dp(23f), Themes.withAlpha(C.text, 0x1c), dpi(1f)),
                 rounded(Color.WHITE, dp(23f)))
@@ -776,7 +741,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
             rightMargin = dpi(12f); bottomMargin = dpi(150f)
         })
 
-        // learn mode: what the values under the cross-hair mean, floating just above the bottom bar
         learnCard = W.text(this, "", 13.5f, C.text).apply {
             setLineSpacing(0f, 1.18f)
             setPadding(dpi(14f), dpi(10f), dpi(14f), dpi(10f))
@@ -799,7 +763,7 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
             setOnClickListener { visibility = View.GONE }
         }
         root.addView(hintCard, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { leftMargin = dpi(12f); rightMargin = dpi(12f); topMargin = dpi(70f) })
-        pops = PopHost(this).apply { elevation = dp(7f) }      // pop-out menus: above the bars, below the sheets
+        pops = PopHost(this).apply { elevation = dp(7f) }
         root.addView(pops, FrameLayout.LayoutParams(-1, -1))
         sheets = SheetHost(this).apply { elevation = dp(8f) }   // above the bars (elevation 4dp)
         root.addView(sheets, FrameLayout.LayoutParams(-1, -1))
@@ -849,7 +813,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         }
     }
 
-    /** Switches between the radar and the model maps (F6 on the desktop). */
     fun setViewMode(mode: String) {
         val toModels = mode == "models"
         if (toModels == models.active) return
@@ -877,7 +840,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         root.post { updateArea() }
     }
 
-    /** The radar's own projection back on the overlay (leaving the Models view). */
     fun restoreRadarOverlay() {
         val g = geo
         overlay.proj = g?.proj
@@ -900,7 +862,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         busy.visibility = if (models.busy) View.VISIBLE else View.GONE
     }
 
-    /** A one-time tip floating over the map (tap to dismiss). */
     fun showHint(id: String, text: String) {
         if (id in prefs.hintsSeen || !::hintCard.isInitialized) return
         prefs.hintsSeen = prefs.hintsSeen + id
@@ -910,7 +871,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         main.postDelayed({ hintCard.visibility = View.GONE }, 9000)
     }
 
-    /** The panels' products changed elsewhere (a preset). */
     fun productsChanged() {
         refreshProductChips()
         requestLoopFrames()
@@ -918,7 +878,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         updateLearnCard()
     }
 
-    /** Precipitation type in the active panel (on), or back to reflectivity (off). */
     fun togglePtype(on: Boolean) {
         val list = prefs.panelProducts.toMutableList()
         val i = state.activePanel.coerceIn(0, 3)
@@ -939,7 +898,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         return pr?.inverse(state.cx.toDouble(), state.cy.toDouble())
     }
 
-    /** Runs [work] off the main thread, then [then] on it with the result (or null and the error). */
     fun <T> runInBackground(work: () -> T, then: (T?, String?) -> Unit) {
         Thread {
             val r = try { Result.success(work()) } catch (e: Throwable) { Result.failure(e) }
@@ -1040,7 +998,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         penWidthChip.text = PEN_WIDTHS.firstOrNull { abs(it.first - prefs.penWidth) < 0.01f }?.second ?: "Medium"
     }
 
-    /** Opens the tools with [t] picked (from the tools pop-out). */
     fun openTool(t: OverlayView.Tool) {
         lastTool = t
         if (overlay.tool == OverlayView.Tool.NONE) openTools() else overlay.setTool(t)
@@ -1055,7 +1012,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         onToolChanged()
     }
 
-    /** Opens the tools with the pen picked (from "what's new"). */
     fun openPen() {
         lastTool = OverlayView.Tool.PEN
         if (overlay.tool == OverlayView.Tool.NONE) openTools() else overlay.setTool(OverlayView.Tool.PEN)
@@ -1081,7 +1037,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         toolBtn.setTint(if (t != OverlayView.Tool.NONE) C.accent else C.text)
         toolTrackScroll.visibility = if (t == OverlayView.Tool.TRACK && overlay.trackA != null) View.VISIBLE else View.GONE
         toolMinutesChip.text = "${overlay.trackMinutes} min"
-        // a fixed number of lines per tool, so the bar (and the map) doesn't jump while dragging
         val lines = if (t == OverlayView.Tool.TRACK) 3 else 2
         if (toolText.minLines != lines || toolText.maxLines != lines) toolText.setLines(lines)
         toolText.text = when (t) {
@@ -1162,7 +1117,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     }
 
     private fun updateArea() {
-        // the map fills the window; the floating bars sit over it, so labels and legends keep clear of them
         val a = RectF(0f, 0f, root.width.toFloat(), root.height.toFloat())
         if (a.height() <= 0 || a.width() <= 0) return
         val top = topBar.bottom.toFloat()
@@ -1220,14 +1174,12 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         Product.PHI -> "Diff. phase"; Product.PTYPE -> "Precip type"
     }
 
-    /** Next / previous product in the active panel (swiping the product button). */
     private fun stepProduct(d: Int) {
         val all = Product.entries
         val cur = prefs.panelProducts.getOrNull(state.activePanel) ?: Product.REF
         setProduct(all[(all.indexOf(cur) + d + all.size) % all.size])
     }
 
-    /** A two-line dock button: big value over a small caption, with a little caret. */
     private fun dockPicker(value: String, caption: String, desc: String, onClick: () -> Unit): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1257,7 +1209,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
             rounded(Color.WHITE, dp(15f)))
     }
 
-    /** A swipe across a dock button steps (product: sideways, tilt: up/down); a tap still opens its pop-out. */
     @SuppressLint("ClickableViewAccessibility")
     private fun swipeStepper(horizontal: Boolean, step: (Int) -> Unit) = object : View.OnTouchListener {
         var x0 = 0f; var y0 = 0f; var done = false
@@ -1307,7 +1258,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         val t = tilts.getOrNull(i) ?: return
         if (Math.abs(prefs.tilt - t.elevation) > 0.01f) derived.cancelQueued()
         prefs.tilt = t.elevation
-        // stepping through tilts quickly shouldn't start a download for every one
         main.removeCallbacks(loopRequestTask)
         main.postDelayed(loopRequestTask, if (looping) 150L else 600L)
         rebuild()
@@ -1340,7 +1290,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         rebuild()
     }
 
-    /** One scan back or forward (opens the loop bar paused when it isn't showing). */
     private fun stepFrame(d: Int) {
         if (!looping) startLoop(play = false)
         setPlaying(false)
@@ -1372,11 +1321,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
     } catch (_: Exception) { false }
 
-    /**
-     * Whether the previous scans should be kept loaded right now: always while the loop is open or the
-     * Σ trail is on; otherwise on Wi-Fi, or on mobile data (when allowed) for the lowest tilts, where a
-     * scan costs a couple of MB – higher tilts need most of each file.
-     */
     fun wantPreviousScans(): Boolean {
         if (prefs.previousScans <= 0) return false
         if (looping || prefs.trail) return true
@@ -1384,7 +1328,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         return prefs.prefetchOnMobile && prefs.tilt <= 1.05f
     }
 
-    /** Asks for the previous scans of the tilt and products on screen (or stops asking when not wanted). */
     fun requestLoopFrames() {
         if (!::dm.isInitialized || site == null) return
         main.removeCallbacks(loopRequestTask)
@@ -1394,16 +1337,11 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
 
     private fun neededMoments(): Set<String> = prefs.panelProducts.take(state.panelCount).map { it.moment }.toSet()
 
-    /** The previous scans for the tilt and products on screen, oldest first (the newest volume comes after them). */
     private fun loopFrameList(): List<LoopFrame> {
         val cut = (nowVolumeMs() ?: Long.MAX_VALUE) - 30_000
         return LoopSupport.select(dm.frames, prefs.tilt, neededMoments(), cut, prefs.previousScans)
     }
 
-    /**
-     * Start time of the volume shown as "now": the scan in progress once it has reached the tilt on
-     * screen (as [pick] decides), else the newest complete one.
-     */
     private fun nowVolumeMs(): Long? {
         val live = dm.live
         if (live != null) {
@@ -1415,7 +1353,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         return dm.complete?.startMs ?: live?.startMs
     }
 
-    /** Loop frames (oldest first) followed by the newest data. */
     private fun loopLength() = loopFrameList().size + 1
 
     // ---------------------------------------------------------------- data -> scene
@@ -1427,7 +1364,7 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     override fun onFrames() {
         // the trail and the loop bar use the previous scans
         if (looping || prefs.trail) rebuild()
-        if (dm.alertHistory.isEmpty()) dm.loadAlertHistory(true)     // so each previous scan shows its own warnings
+        if (dm.alertHistory.isEmpty()) dm.loadAlertHistory(true)
     }
 
     override fun onAlerts() {
@@ -1437,7 +1374,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         checkWarningsAtLocation()
     }
 
-    /** Warnings that weren't there at the last update (or were upgraded to a higher threat) flash on the map. */
     private fun noteNewAlerts() {
         val secs = prefs.warnFlashS
         val now = System.currentTimeMillis()
@@ -1465,7 +1401,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     }
 
     // ---------------------------------------------------------------- storm reports, chasers, SPC
-    /** Projects storm reports and chaser positions near the radar for the overlay. */
     fun rebuildFeeds() {
         if (models.active) return
         val g = geo
@@ -1491,7 +1426,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         overlay.invalidate()
     }
 
-    /** SPC outlook outlines + labels and mesoscale discussion outlines, projected around the radar. */
     fun rebuildSpc() {
         if (models.active) return
         val g = geo
@@ -1513,7 +1447,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
                 for (r in rings) {
                     val b = Geo.ringsBox(listOf(r))
                     if (Geo.distanceKm(b[0].toDouble(), b[2].toDouble(), b[1].toDouble(), b[3].toDouble()) < 80) continue   // too small to label
-                    // label in the middle of the ring if that's inside it, else just inside its northernmost point
                     var lat = (b[0] + b[1]) / 2.0; var lon = (b[2] + b[3]) / 2.0
                     if (!a.contains(lat, lon)) {
                         var k = 1; var best = -999f; var bi = 0
@@ -1557,7 +1490,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
             siteSub.setTextColor(if (statusError) C.warnText else C.dim)
             return
         }
-        // a dot showing how fresh the data is: green while scanning or recent, then amber, then red
         val ageMin = (System.currentTimeMillis() - newest) / 60_000.0
         val scanning = dm.live != null && System.currentTimeMillis() - dm.lastDataMs < 3 * 60_000L
         val dot = when { scanning || ageMin < 12 -> C.ok; ageMin < 25 -> C.amber; else -> C.danger }
@@ -1591,7 +1523,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         return if (i >= 0) fieldOf(fr.volume, ts[i], p) else null
     }
 
-    /** The field to show for a product: the scan in progress when it has reached this tilt, else the newest complete volume. */
     private fun pick(p: Product, frames: List<LoopFrame> = if (looping) loopFrameList() else emptyList()): Pick {
         val angle = prefs.tilt
         if (looping && frameIndex >= 0 && frameIndex < frames.size) {
@@ -1619,7 +1550,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         return Pick(null, "loading…")
     }
 
-    /** A sweep still being scanned, drawn over the same tilt of the last complete volume (no blank wedge). */
     private fun overPrevious(f: Field, complete: Volume?, p: Product): Field {
         if (complete == null || complete.startMs >= f.volumeMs) return f
         val ts = tiltsOf(complete)
@@ -1634,10 +1564,8 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     }
 
     // ---------------------------------------------------------------- dealiasing and the Σ trail
-    /** The dealiased copy of a velocity / SRV field once it's ready (the original until then). */
     private fun dealiased(f: Field, force: Boolean = true): Field {
         if (!prefs.dealias || !f.product.isDoppler || f.nyquist <= 0f) return f
-        // velocity and SRV share the same unfolded data: one job per sweep
         val key = "D|${f.site}/${f.volumeMs}/${f.sweepMs}/${f.elevation}/${f.nRays}/${f.variant}"
         val vel = derived.get(key, force) { Dealias.field(f.withCodes(f.codes8, f.codes16, f.variant, product = Product.VEL, stormU = 0f, stormV = 0f)) } ?: return f
         return if (f.product == Product.VEL) vel else vel.withCodes(vel.codes8, vel.codes16, vel.variant, product = f.product, stormU = f.stormU, stormV = f.stormV)
@@ -1645,11 +1573,9 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
 
     private fun dealiasKey(f: Field) = "D|${f.site}/${f.volumeMs}/${f.sweepMs}/${f.elevation}/${f.nRays}/${f.variant}"
 
-    /** The dealiased velocity [vel] as [f]'s product (SRV keeps its storm motion). */
     private fun asProduct(vel: Field, f: Field) =
         if (f.product == Product.VEL) vel else vel.withCodes(vel.codes8, vel.codes16, vel.variant, product = f.product, stormU = f.stormU, stormV = f.stormV)
 
-    /** Dealiased (when on) without caching the result – for trail steps when memory is short. Background thread. */
     private fun dealiasOnly(f: Field): Field {
         if (!prefs.dealias || !f.product.isDoppler || f.nyquist <= 0f) return f
         val vel = Dealias.field(f.withCodes(f.codes8, f.codes16, f.variant, product = Product.VEL, stormU = 0f, stormV = 0f)) ?: return f
@@ -1663,7 +1589,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         return if (f.product == Product.VEL) vel else vel.withCodes(vel.codes8, vel.codes16, vel.variant, product = f.product, stormU = f.stormU, stormV = f.stormV)
     }
 
-    /** Same as [dealiased], on the background thread (inside a trail job). */
     private fun dealiasedNow(f: Field): Field {
         if (!prefs.dealias || !f.product.isDoppler || f.nyquist <= 0f) return f
         val key = "D|${f.site}/${f.volumeMs}/${f.sweepMs}/${f.elevation}/${f.nRays}/${f.variant}"
@@ -1671,7 +1596,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         return if (f.product == Product.VEL) vel else vel.withCodes(vel.codes8, vel.codes16, vel.variant, product = f.product, stormU = f.stormU, stormV = f.stormV)
     }
 
-    /** The precipitation-type copy of a reflectivity field, once the HRRR grid for its hour is in (null until then). */
     private fun ptypeOf(base: Field): Field? {
         val s = site ?: return null
         val t = base.sweepMs
@@ -1685,17 +1609,11 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     private fun trailKey(chain: List<Field>) =
         "T|${prefs.dealias}|" + chain.joinToString("|") { it.key }.hashCode() + "|" + chain.size + "|" + chain.last().key
 
-    /**
-     * The Σ trail ending with [chain]'s last field (chain: the frames up to the one shown, oldest first),
-     * or null while it's being made. One job builds every step of the chain, so playing the loop
-     * afterwards finds each frame's trail ready.
-     */
     private fun trailOf(chain: List<Field>, p: Product, request: Boolean = true): Field? {
         if (chain.size < 2) return null
         val key = trailKey(chain)
         if (!request) return derived.peek(key)
         return derived.get(key, force = true) {
-            // keep every step (each loop frame's trail) only when they all fit; otherwise just the end
             val stepBytes = (chain.last().codes8?.size?.toLong() ?: (chain.last().codes16!!.size * 2L))
             val keepSteps = derived.roomFor(stepBytes * chain.size * if (prefs.dealias) 2 else 1)
             var acc: Field? = null
@@ -1704,9 +1622,7 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
                 val prev = acc
                 acc = if (prev == null) cur else {
                     val sub = trailKey(chain.subList(0, k + 1))
-                    // the variant names the exact chain, so a different chain never reuses this one's GPU copy
                     val variant = "trail${k + 1}#${Integer.toHexString(sub.hashCode())}"
-                    // a scan still in progress covers only part of the circle: add it onto the trail so far
                     val make = { if (!cur.complete) Trail.combine(prev, cur, Trail.rule(p), variant) else Trail.combine(cur, prev, Trail.rule(p), variant) }
                     if (keepSteps || k == chain.size - 1) derived.now(sub, make) else (derived.peek(sub) ?: make())
                 }
@@ -1715,14 +1631,11 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         }
     }
 
-    /** What a panel shows for [base] (frame [index] of [frames], -1 = newest): dealiased and/or as a Σ trail. */
     private fun display(base: Field?, p: Product, frames: List<LoopFrame>, index: Int, request: Boolean = true): Field? {
         base ?: return null
         if (!request) {
-            // preloading loop frames for the GPU: only what's ready, nothing new queued
             if (!prefs.trail || frames.isEmpty()) return if (prefs.dealias && p.isDoppler) dealiasedPeek(base) else base
         } else if (!prefs.trail || frames.isEmpty()) return dealiased(base, force = index < 0 || index == shownFrame())
-        // wait for the previous scans to finish loading: they arrive newest first, which would restart the trail each time
         if (dm.loopTotal > 0 && dm.loopReady < dm.loopTotal) return if (request) dealiased(base) else dealiasedPeek(base)
         val upto = if (index < 0 || index >= frames.size) frames else frames.subList(0, index + 1)
         val chain = ArrayList<Field>(upto.size + 1)
@@ -1731,7 +1644,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         return trailOf(chain, p, request) ?: if (request) dealiased(base) else dealiasedPeek(base)
     }
 
-    /** Index of the loop frame on screen (-1: the newest). */
     private fun shownFrame() = if (looping) frameIndex else -1
 
     private fun layerColor(name: String) = when (name) {
@@ -1746,14 +1658,11 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         rings = ProjectedLayer(pts, listOf(ProjectedLayer.Chunk(0, pts.size / 2, -maxKm, -maxKm, maxKm, maxKm)))
     }
 
-    /** The line for a warning code (TOR, TORP, SVRD...): the user's choice, else the default (NWS colours). */
     fun warnLine(code: String): Alerts.Line {
         prefs.warnLine(code)?.let { return it }
         val v = Alerts.VARIANTS[code] ?: Alerts.VARIANTS.getValue("SPS")
-        // 1.1.0 kept one colour per event: still honoured for the event's base line
         val legacy = if (Alerts.BASE_CODE[v.event] == code) prefs.warnColor(v.event) else null
         if (legacy != null) return Alerts.Line(legacy, v.line.width, v.line.kind)
-        // (1.5) the classic colours by default: green flash flood, yellow severe, magenta reported / PDS tornado
         return Alerts.CLASSIC_PRESET[code] ?: v.line
     }
 
@@ -1786,16 +1695,14 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         val out = ArrayList<LayerDraw>()
         wx.setAreaAlerts(near) { warnColor(it) }
         for (a in near.sortedBy { Alerts.VARIANTS[it.variant]?.priority ?: 0f }) {
-            if (a.isArea) continue                       // shaded by county (WeatherLayers)
+            if (a.isArea) continue
             val ln = warnLine(a.variant)
             val w = ln.width * d * 1.1f
-            // (stepping through the loop rebuilds these often: each outline is projected once)
             val cached = alertProj[a.id]
             val layer = if (cached != null && cached.first === g.proj) cached.second
                 else ProjectedLayer.fromRings(a.rings, g.proj).also { alertProj[a.id] = g.proj to it }
             val f = if (t == null) flashing[Alerts.eventKey(a.trackKey)] else null
             if (f != null && now < f[1]) {
-                // newly issued: a glowing band pulsing around it (1.4 pulses a second)
                 val pulse = (0.5 + 0.5 * Math.cos((now - f[0]) / 1000.0 * 2 * Math.PI * 1.4)).toFloat()
                 val alpha = (60 + 150 * pulse).toInt().coerceIn(0, 255)
                 out.add(LayerDraw(layer, (alpha shl 24) or (ln.color and 0xffffff), w + (4f + 8f * pulse) * d))
@@ -1809,7 +1716,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         warnBtn.setTint(if (near.any { it.event.startsWith("Tornado") && !it.isWatch }) 0xffff5a5a.toInt() else C.text)
     }
 
-    /** Rebuilds what is drawn from the current data and settings. Cheap; call freely. */
     fun rebuild() {
         if (models.active) { models.rebuild(); return }
         val ref = dm.live ?: dm.complete
@@ -1827,14 +1733,12 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         val siteId = site?.id ?: ""
         val frames = if (looping || prefs.trail) loopFrameList() else emptyList()
         val shownIndex = shownFrame()
-        // a previous scan shows the warnings of its own time; the newest, what's in force now
         val wantAlertTime = if (looping && shownIndex in frames.indices) frames[shownIndex].timeMs else null
         if (wantAlertTime != alertTimeShown) {
             alertTimeShown = wantAlertTime
             rebuildAlerts()
         }
-        val baseTimes = ArrayList<Long?>()          // the scan each panel shows (a trail's own times can be older)
-        // winter layers follow the scan on screen (live: now)
+        val baseTimes = ArrayList<Long?>()
         wx.timeMs = if (looping && shownIndex in frames.indices) frames[shownIndex].timeMs else 0L
         wx.refreshWinter()
         val wxRasters = wx.rasters()
@@ -1880,13 +1784,11 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
             layers.addAll(wx.lines())
         }
 
-        // loop frames to keep on the GPU so playback is smooth (what each frame shows: trail / dealiased)
         val keep = ArrayList<Field>()
         if (looping) {
             for ((k, fr) in frames.withIndex()) {
                 for (pi in 0 until state.panelCount) {
                     val p = products[pi]
-                    // dealiasing every frame up front is worth it (playback then never waits); trails come from the shown frame's job
                     display(frameField(fr, p), p, frames, k, request = !prefs.trail)?.let { keep.add(it) }
                 }
             }
@@ -1904,7 +1806,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
             if (n <= 1 && !loading && dm.loopError != null) loopTime.text = "No earlier scans yet"
         }
 
-        // storm tracks for the scan on screen, with its lowest reflectivity tilt to tell the strong storms
         val stormVol = if (looping && shownIndex in frames.indices) frames[shownIndex].volume else (dm.complete ?: dm.live)
         val stormRef = stormVol?.let { v -> tiltsOf(v).firstOrNull()?.let { t -> fieldOf(v, t, Product.REF) } }
         storms.update(site?.id, if (looping && shownIndex in frames.indices) frames[shownIndex].timeMs else (stormVol?.startMs ?: 0L), stormRef)
@@ -1975,7 +1876,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         if (!models.active) updateLearnCard()
     }
 
-    /** Learn mode: plain-language notes for the spot under the cross-hair (all products of the scan shown there). */
     fun updateLearnCard() {
         if (!::learnCard.isInitialized) return
         val km = inspectAt
@@ -2003,7 +1903,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     private var pendingZoom: Alert? = null
     private var pendingCenter: DoubleArray? = null
 
-    /** Goes to a point (a storm report, a chaser): switches to the nearest radar when it's far away, then centres on it. */
     fun goToPoint(lat: Double, lon: Double) {
         if (models.active) setViewMode("radar")
         val g = geo
@@ -2022,7 +1921,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         centerOn(lat, lon)
     }
 
-    /** Centres the map on (lat, lon), zooming in a little if the view is wide. */
     fun centerOn(lat: Double, lon: Double, zoomIn: Boolean = true) {
         val g = geo ?: return
         val xy = FloatArray(2)
@@ -2033,7 +1931,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         requestRender()
     }
 
-    /** Goes to a warning: switches to the radar nearest it (when that setting is on), then zooms in. */
     fun goToAlert(a: Alert) {
         if (models.active) setViewMode("radar")
         stopFollowing()
@@ -2042,7 +1939,7 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
             val lon = (a.minLon + a.maxLon) / 2.0
             val n = Sites.nearest(sites, lat, lon)
             if (n != null && n.id != site?.id) {
-                pendingZoom = a                 // zoom once the new radar's map is ready
+                pendingZoom = a
                 selectSite(n)
                 toast("Switched to ${n.id} – the nearest radar to this warning")
                 return
@@ -2193,12 +2090,10 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         if (following == on) return
         following = on
         if (::locateBtn.isInitialized) locateBtn.setTint(if (on) C.accent else C.text)
-        // following uses GPS; otherwise the cheaper network location is enough for the dot
         stopLiveLocation()
         startLiveLocation()
     }
 
-    /** The user went somewhere else on purpose (picked a radar, opened a warning): stop following. */
     fun stopFollowing() {
         if (following) {
             setFollowing(false)
@@ -2206,7 +2101,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         }
     }
 
-    /** Keeps the location dot current while the app is open (Settings → My location), and while following. */
     @SuppressLint("MissingPermission")
     fun startLiveLocation() {
         if (liveListener != null || !hasLocationPermission() || !(prefs.liveLocation || following)) return
@@ -2220,7 +2114,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         }
         val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         fun enabled(p: String) = try { lm.isProviderEnabled(p) } catch (_: Exception) { false }
-        // GPS while following (or when there's no network location); network location otherwise
         val providers = ArrayList<String>()
         if (fine && (following || !enabled(LocationManager.NETWORK_PROVIDER))) providers.add(LocationManager.GPS_PROVIDER)
         providers.add(LocationManager.NETWORK_PROVIDER)
@@ -2244,7 +2137,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     }
 
     private fun onLiveLocation(loc: Location) {
-        // a coarse network fix shouldn't replace a recent, much better GPS fix
         val prev = lastLocation
         if (prev != null && loc.time - prev.time < 20_000 && loc.hasAccuracy() && prev.hasAccuracy() &&
             loc.accuracy > prev.accuracy * 3 && loc.provider != prev.provider) return
@@ -2265,13 +2157,8 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     }
 
     // ---------------------------------------------------------------- warning for my location
-    /** Warnings already opened for your location (kept across restarts until they expire). */
     private val notified: MutableMap<String, Pair<Float, Long>> by lazy { prefs.notifiedWarnings.toMutableMap() }
 
-    /**
-     * Opens a tornado / severe / flash flood warning that covers where you are (and vibrates):
-     * once per warning, and again only if it's upgraded (e.g. to a PDS or emergency).
-     */
     private fun checkWarningsAtLocation() {
         if (!prefs.warnAtLocation || !prefs.layer("warnings")) return
         val loc = lastLocation ?: return
@@ -2282,7 +2169,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
             !it.isWatch && Alerts.group(it.event) in setOf("tornado", "severe", "flood") && it.action !in setOf("CAN", "EXP") &&
                 (it.expiresMs == 0L || it.expiresMs > now) && it.contains(loc.latitude, loc.longitude)
         }
-        // (keyed by the warning itself, so one first seen in Iowa State's feed doesn't alert again when the NWS lists it)
         fun key(a: Alert) = Alerts.eventKey(a.trackKey)
         val fresh = hits.filter { h -> notified[key(h)].let { it == null || prio(h) > it.first } }
         if (fresh.isEmpty()) return
@@ -2323,7 +2209,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
     // ---------------------------------------------------------------- share a picture of the map
     private var sharing = false
 
-    /** Captures the map (radar + overlay) and opens the share sheet. */
     fun shareScreenshot() {
         if (sharing) return
         sharing = true
@@ -2354,7 +2239,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
             val c = Canvas(out)
             c.drawBitmap(full, android.graphics.Rect(left, top, left + w, top + h), android.graphics.Rect(0, 0, w, h), null)
             full.recycle()
-            // labels, legend, warnings text etc. drawn by the overlay, shifted so the map area starts at 0,0
             c.save()
             c.clipRect(0, 0, w, h)
             c.translate(-left.toFloat(), -top.toFloat())
@@ -2373,7 +2257,6 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
                 c.drawText(right1, 10 * d, base + line, p)
             }
             val name = "RadarForge-${site?.id ?: "map"}-${Time.iso(t).replace(Regex("[^0-9]"), "").take(12)}.png"
-            // encoding a full-screen PNG takes a moment: off the main thread
             worker.execute {
                 try {
                     val dir = java.io.File(cacheDir, "shots").apply { mkdirs() }
@@ -2446,10 +2329,8 @@ class MainActivity : Activity(), DataManager.Listener, OverlayView.Callbacks {
         const val REQ_LOCATION_CENTER = 12
         const val REQ_LOCATION_LIVE = 13
         const val REQ_IMPORT_PAL = 21
-        /** Bump to show the "what's new" sheet once after an update. */
         const val WHATS_NEW = "1.10.0"
         private val TRAIL_RE = Regex("trail(\\d+)")
-        /** Pen colours: yellow, red, white, cyan, magenta, green. */
         val PEN_COLORS = intArrayOf(0xffffd400.toInt(), 0xffff3b30.toInt(), 0xffffffff.toInt(), 0xff4fd8ff.toInt(),
             0xffff4fd8.toInt(), 0xff4cd964.toInt())
         val PEN_WIDTHS = listOf(2.5f to "Thin", 3.5f to "Medium", 6f to "Thick")

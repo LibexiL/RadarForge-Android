@@ -3,7 +3,6 @@ package com.libexil.radarforge.tests
 import com.libexil.radarforge.core.Grib2
 import java.io.File
 
-/** Times Grib2.decode on each message of a GRIB2 file (best of 3). */
 fun main(args: Array<String>) {
     val raw = File(args[0]).readBytes()
     val msgs = ArrayList<ByteArray>()

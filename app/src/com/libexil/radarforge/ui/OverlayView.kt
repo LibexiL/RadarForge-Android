@@ -34,10 +34,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/**
- * Drawn above the GL map: city labels, radar sites, storm reports, chasers, panel headers,
- * colour legends, the inspector, and the measuring tools. Also turns touches into pan / zoom / taps.
- */
 class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
 
     interface Callbacks {
@@ -48,21 +44,15 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         fun onReportsTapped(reports: List<StormReport>)
         fun onChasersTapped(chasers: List<Chaser>)
         fun onMcdTapped(mcds: List<MesoDiscussion>)
-        /** A tap on the map at (lat, lon) that nothing else claimed; true if it was used (SPC outlook). */
         fun onMapTapped(lat: Double, lon: Double): Boolean
-        /** The user dragged the map (stops following their location; zooming doesn't). */
         fun onUserMovedMap()
-        /** A measuring tool changed (points added / moved, mode switched). */
         fun onToolChanged()
-        /** Where a storm placed at [startKm] will be after [minutes] (from the storm motion setting). */
         fun trackEndFor(startKm: FloatArray, minutes: Int): FloatArray
-        /** The inspector cross-hair moved to [km] in panel [panel] (null: hidden). */
         fun onInspect(km: FloatArray?, panel: Int)
     }
 
     enum class Tool { NONE, DISTANCE, TRACK, PEN }
 
-    /** A text label on the map at a km position (SPC outlook risk names). */
     class MapLabel(val text: String, val color: Int, val x: Float, val y: Float)
 
     class PanelInfo(
@@ -72,25 +62,17 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         val title: String,          // "KTLX  BR 0.5°"
         val subtitle: String,       // "19:42:10Z · 3 min ago"
         val note: String?,          // e.g. "previous volume" / "loading…"
-        /** Model maps: a stepped legend instead of the colour table's. */
         val legend: Legend? = null,
-        /** Model maps: what the inspector says at a point (replaces the radar readout). */
         val readout: ((FloatArray) -> List<String>)? = null,
-        /** Model maps: wind barbs as x, y (km), u, v (kts) per barb, drawn with north corrected for [barbProj]. */
         val barbs: FloatArray? = null,
         val barbProj: Geo.Aeqd? = null,
-        /** Model maps: contour labels (km positions). */
         val labels: List<MapLabel> = emptyList(),
-        /** Show [title] / [subtitle] in the corner (model maps: which field each panel is); radar panels show just a note. */
         val labelled: Boolean = false,
     )
 
-    /** A legend of coloured steps: [stops] value -> colour; [names] labels whole sections (precipitation type). */
     class Legend(val stops: List<Pair<Float, Int>>, val units: String, val names: List<Pair<Int, String>>? = null, val decimals: Int = 0)
 
-    /** Extra things drawn on the map (tropical storms, winter / tropical warning areas). */
     interface Decor {
-        /** Drawn under the labels ([below]) or above the markers. */
         val below: Boolean get() = false
         fun draw(c: Canvas, r: RectF, state: MapState, density: Float)
         /** A tap at [km]; true if handled. */
@@ -98,7 +80,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
     }
 
     var decor: List<Decor> = emptyList()
-    /** More inspector lines for the radar map (snowfall / rainfall totals at the spot). */
     var extraReadout: ((FloatArray) -> List<String>)? = null
 
     var callbacks: Callbacks? = null
@@ -116,7 +97,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
     var velUnits = "kts"
     var distUnits = "mi"
 
-    // storm reports, chasers and SPC labels (positions in km, two floats per item)
     var reports: List<StormReport> = emptyList()
     var reportXY = FloatArray(0)
     var reportHours = 6
@@ -127,11 +107,9 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
     var mcdXY = FloatArray(0)
     var outlookLabels: List<MapLabel> = emptyList()
 
-    /** Time of the scan shown in the active panel (storm-track times count from it). */
     var dataTimeMs = 0L
 
     // ---------------------------------------------------------------- the pen
-    /** One finger draws a stroke; a second finger cancels it and pans / zooms instead. */
     private fun penTouch(e: MotionEvent) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -197,7 +175,7 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         var k = 2
         while (k + 1 < count) {
             val x = state.toScreenX(r, km[k]); val y = state.toScreenY(r, km[k + 1])
-            if (k + 3 < count) {          // smooth: curve through the midpoints
+            if (k + 3 < count) {
                 val nx = state.toScreenX(r, km[k + 2]); val ny = state.toScreenY(r, km[k + 3])
                 penPath.quadTo(x, y, (x + nx) / 2, (y + ny) / 2)
             } else penPath.lineTo(x, y)
@@ -208,7 +186,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
     private fun drawPen(c: Canvas, r: RectF) {
         if (penStrokes.isEmpty() && penLive.isEmpty()) return
         val p = proj
-        // drawings scale a little with the zoom so they keep matching what was circled, within limits
         val zoomF = (state.scale / 1.5f).coerceIn(0.6f, 1.6f).let { Math.sqrt(it.toDouble()).toFloat() }
         fun stroke(km: FloatArray, count: Int, color: Int, w: Float) {
             strokePath(r, km, count)
@@ -227,7 +204,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         }
     }
 
-    /** Saved form: "color,width,lat,lon,lat,lon…" per stroke, strokes separated by ";". */
     fun penText(): String = penStrokes.joinToString(";") { st ->
         buildString {
             append(st.color); append(','); append(st.widthDp)
@@ -252,20 +228,16 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
     var tool = Tool.NONE
         private set
 
-    /** Screen y where the floating top bar ends and the bottom dock starts: labels and legends stay between. */
     var insetTop = 0f
     var insetBottom = Float.MAX_VALUE
-    /** The display cutout / side navigation bar (landscape): labels and legends keep clear of them too. */
     var insetLeft = 0f
     var insetRight = 0f
     private val safe = RectF()
 
-    // ---- the pen: freehand drawings kept in latitude/longitude, so they stay put across radars and zooms
     class PenStroke(val ll: DoubleArray, val color: Int, val widthDp: Float)
     val penStrokes = ArrayList<PenStroke>()
     var penColor = 0xffffd400.toInt()
     var penWidthDp = 3.5f
-    /** Called when a stroke is added or removed (to save them). */
     var onPenChanged: (() -> Unit)? = null
     private val penKm = java.util.IdentityHashMap<PenStroke, FloatArray>()
     private var penKmProj: Geo.Aeqd? = null
@@ -281,7 +253,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
     private val penPath = Path()
     /** Distance tool points (km). */
     val ruler = ArrayList<FloatArray>()
-    /** Storm track: the storm now (A) and after [trackMinutes] (B), km. */
     var trackA: FloatArray? = null
         private set
     var trackB: FloatArray? = null
@@ -300,7 +271,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
     private var dragMoved = false
     private val touchSlop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
 
-    /** Inspector position (km) or null when hidden. */
     var inspectKm: FloatArray? = null
         private set(v) {
             field = v
@@ -443,7 +413,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         invalidate()
     }
 
-    /** HAPTIC_FEEDBACK_ENABLED_LONG_PRESS isn't public: use the long-press constant. */
     private val HAPTIC_FEEDBACK_ENABLED_LONG_PRESS = android.view.HapticFeedbackConstants.LONG_PRESS
 
     // two-finger tap: zoom out
@@ -547,7 +516,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         return true
     }
 
-    /** Storm reports and chasers under the finger: the closest kind wins, with everything of it nearby. */
     private fun tapMarkers(panel: Int, x: Float, y: Float): Boolean {
         if (reports.isEmpty() && chasers.isEmpty()) return false
         val r = state.panelRects().getOrNull(panel) ?: return false
@@ -620,14 +588,12 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         updateTrack()
     }
 
-    /** Sets the track's motion (e.g. from the storm motion setting) keeping the storm where it is. */
     fun setTrackEnd(b: FloatArray) {
         if (trackA == null) return
         trackB = b
         updateTrack()
     }
 
-    /** Recomputes the towns on the track (also after the map data changes). */
     fun updateTrack() {
         val a = trackA; val b = trackB
         trackEtas = trackCone()?.towns(cities, minPop = 2000)?.map { Measure.Eta(it.name, it.minutes.toDouble(), 0.0, it.x, it.y) } ?: emptyList()
@@ -635,7 +601,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         callbacks?.onToolChanged()
     }
 
-    /** The radar changed: km positions mean something else now. */
     fun resetTools() {
         ruler.clear(); trackA = null; trackB = null; trackEtas = emptyList()
         dragHandle = null
@@ -655,7 +620,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
             Tool.TRACK -> {
                 val a = trackA; val b = trackB
                 if (a != null && b != null) {
-                    // tap somewhere else: move the storm, keep its motion
                     trackB = floatArrayOf(b[0] + km[0] - a[0], b[1] + km[1] - a[1])
                     trackA = floatArrayOf(km[0], km[1])
                 } else {
@@ -672,7 +636,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
     private val HANDLE_A = -1
     private val HANDLE_B = -2
 
-    /** The handle (ruler point index, HANDLE_A, HANDLE_B) under the finger in panel [panel], or null. */
     private fun handleAt(panel: Int, x: Float, y: Float): Int? {
         val r = state.panelRects().getOrNull(panel) ?: return null
         var best: Int? = null
@@ -690,7 +653,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         return best
     }
 
-    /** Dragging a ruler point or the storm track's ends. True when the event was used. */
     private fun handleDrag(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -734,8 +696,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val h = dragHandle ?: return false
                 dragHandle = null
-                // a tap (no drag) near, but not on, a ruler point still adds a point;
-                // a tap on a point or on the track's ends does nothing
                 if (!dragMoved && e.actionMasked == MotionEvent.ACTION_UP && h in ruler.indices) {
                     val r = state.panelRects().getOrNull(dragPanel)
                     val p = ruler[h]
@@ -747,7 +707,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         return dragHandle != null
     }
 
-    /** Great-circle (km, bearing) of each ruler leg. */
     fun rulerLegs(): List<Pair<Double, Double>> {
         val p = proj ?: return emptyList()
         val ll = ruler.map { p.inverse(it[0].toDouble(), it[1].toDouble()) }
@@ -756,7 +715,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         }
     }
 
-    /** Storm track: (km per hour, heading in degrees) or null. */
     fun trackMotion(): Pair<Double, Double>? {
         val p = proj ?: return null
         val a = trackA ?: return null
@@ -890,7 +848,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         strokeJoin = Paint.Join.ROUND
     }
 
-    /** Scales every map label (Settings → Theme → Map text size). */
     var textScale = 1f
         set(f) {
             field = f
@@ -937,14 +894,12 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         val far = state.viewWidthKm() > 1600
         val now = System.currentTimeMillis()
         val window = maxOf(2L, reportHours.toLong()) * 3_600_000L
-        // the list is newest first: draw backwards so the newest end up on top
         for (k in reports.indices.reversed()) {
             if (2 * k + 1 >= reportXY.size) continue
             val x = state.toScreenX(r, reportXY[2 * k]); val y = state.toScreenY(r, reportXY[2 * k + 1])
             if (!inView(r, x, y, 12f * density)) continue
             val rep = reports[k]
             val age = if (rep.timeMs > 0) now - rep.timeMs else 0L
-            // reports fade with age, from full colour in the first hour to about half at the end of the window
             val a = if (age <= 3_600_000L) 1f else (1f - 0.55f * (age - 3_600_000L).toFloat() / (window - 3_600_000L)).coerceIn(0.45f, 1f)
             val two = rep.kind.letter.length > 1
             val rad = (if (far) 4f else if (two) 10f else 9f) * density
@@ -1039,7 +994,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         c.drawCircle(x, y, rad, fill)
     }
 
-    /** A small dark label box centred at (x, y). */
     private fun tag(c: Canvas, s: String, x: Float, y: Float, color: Int = C.text) {
         smallLabel.textAlign = Paint.Align.CENTER
         val w = smallLabel.measureText(s) + 10f * density
@@ -1068,7 +1022,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         for (k in ruler.indices) handle(c, xs[k], ys[k], if (k == 0) C.location else 0xffffffff.toInt())
     }
 
-    /** The hand-placed track as a cone: the storm at A, moving to B in [trackMinutes]. */
     private fun trackCone(): StormCone? {
         val a = trackA ?: return null
         val b = trackB ?: return null
@@ -1090,7 +1043,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
             ConeDraw.draw(c, cone, trackStartMs, { state.toScreenX(r, it) }, { state.toScreenY(r, it) }, density, textPx,
                 edge = toolYellow)
         }
-        // towns the storm passes: ring them and show the arrival time
         for (e in trackEtas) {
             val x = state.toScreenX(r, e.x); val y = state.toScreenY(r, e.y)
             if (!inView(r, x, y, 20f * density)) continue
@@ -1102,10 +1054,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         handle(c, bx, by, toolYellow, 5f * density)
     }
 
-    /**
-     * The panel's own label is gone (the top bar already says the radar, product, tilt and time); only a passing note
-     * ("scanning…", "loading…", "not in this frame") still shows, small, in the corner.
-     */
     private fun drawHeader(c: Canvas, r: RectF, p: PanelInfo) {
         if (p.labelled) return drawFullHeader(c, r, p)
         val note = p.note ?: return
@@ -1124,7 +1072,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
     }
 
     private fun drawFullHeader(c: Canvas, r: RectF, p: PanelInfo) {
-        // one line: "HRRR  Temperature  Sat 3 PM · F06 · 12Z run", and a second for a note ("loading…")
         val padX = 8f * density
         val padY = 5f * density
         val gap = 7f * density
@@ -1158,7 +1105,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         val bg = C.mapBg
         val px = IntArray(256) { i ->
             val a = lut[i * 4 + 3].toInt() and 0xff
-            // show the table over the map background so transparent ends read correctly
             fun ch(k: Int, b: Int) = ((lut[i * 4 + k].toInt() and 0xff) * a + b * (255 - a)) / 255
             (0xff shl 24) or (ch(0, (bg shr 16) and 0xff) shl 16) or (ch(1, (bg shr 8) and 0xff) shl 8) or ch(2, bg and 0xff)
         }
@@ -1188,7 +1134,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         val lo = ct.vmin; val hi = ct.vmax
         val ty = bar.top - 4 * density
         if (ct.labels.isNotEmpty()) {
-            // a categorical table (precipitation type): name each section
             for ((v, name) in ct.labels) c.drawText(name, bar.left + (v - lo) / (hi - lo) * bar.width(), ty, legendText)
             occupied.add(RectF(box))
             return
@@ -1226,7 +1171,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         }
     }
 
-    /** Model legend: equal-width steps, one per colour stop, labelled at the stops. */
     private fun drawStepLegend(c: Canvas, r: RectF, lg: Legend) {
         val margin = 8f * density
         val barH = 9f * density
@@ -1241,7 +1185,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         val n = lg.stops.size
         val ty = bar.top - 4 * density
         if (lg.names != null) {
-            // whole sections (rain / snow / sleet / freezing rain), each a gradient of its own stops
             val sections = lg.names.size
             val sw = bar.width() / sections
             for ((k, nm) in lg.names.withIndex()) {
@@ -1301,11 +1244,9 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         }
     }
 
-    /** Wind barbs (kts), thinned so they're at least ~38 dp apart; north corrected for the projection. */
     private fun drawBarbs(c: Canvas, r: RectF, b: FloatArray, proj: Geo.Aeqd?) {
         val n = b.size / 4
         if (n == 0) return
-        // the lattice spacing in km, from the first two barbs in a row
         var stepKm = 0f
         for (k in 1 until n) { val d = abs(b[4 * k] - b[0]); if (d > 1e-3f && abs(b[4 * k + 1] - b[1]) < 1e-3f) { stepKm = d; break } }
         if (stepKm <= 0f) stepKm = 50f
@@ -1341,7 +1282,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         val tx = x + dx * len; val ty = y + dy * len
         c.drawLine(x, y, tx, ty, stroke)
         val parts = MapRaster.barbParts(spd)
-        // barbs on the left of the shaft looking from the station (northern hemisphere)
         val px = -dy; val py = dx
         val bl = len * 0.45f
         var pos = 0f
@@ -1388,7 +1328,6 @@ class OverlayView(ctx: Context, private val state: MapState) : View(ctx) {
         val pad = 9f * density
         val w = maxOf(readBig.measureText(lines[0]), lines.drop(1).maxOfOrNull { readSmall.measureText(it) } ?: 0f) + pad * 2
         val h = pad * 2 + readBig.textSize + (lines.size - 1) * (readSmall.textSize + 5 * density)
-        // keep the box away from the finger: above the point, flipped when near the top
         var left = x - w / 2
         var top = y - a - 14 * density - h
         if (top < r.top + 4 * density) top = y + a + 14 * density

@@ -144,7 +144,6 @@ object Sheets {
     }
 
     // ------------------------------------------------------------------ layers
-    /** The Layers sheet (presets and grouped switches) lives in SheetsWx. */
     fun layers(a: MainActivity) = SheetsWx.layers(a)
 
     // ------------------------------------------------------------------ warnings
@@ -333,7 +332,6 @@ object Sheets {
     }
 
     // ------------------------------------------------------------------ themes
-    /** A small picture of a theme: the map with a few lines, a panel strip and its accent. */
     class ThemePreview(ctx: Context, private val t: Theme, private val accent: Int) : View(ctx) {
         private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: android.graphics.Canvas) {
@@ -390,7 +388,6 @@ object Sheets {
                 setOnClickListener {
                     if (t.name == C.themeName && !p.followSystemTheme) return@setOnClickListener
                     p.theme = t.name
-                    // picking the light theme while following the phone would be overridden in dark mode: stop following
                     if (p.followSystemTheme && (t.dark != C.dark || !t.dark)) p.followSystemTheme = false
                     a.restyle("themes")
                 }
@@ -498,12 +495,10 @@ object Sheets {
     }
 
     // ------------------------------------------------------------------ warning colours
-    /** Text colour that stays readable on the sheet (warning colours are lightened or darkened to suit the theme). */
     private fun readable(c: Int): Int = Themes.readable(c)
 
     private fun hex(c: Int) = String.format(Locale.US, "#%06X", c and 0xffffff)
 
-    /** Draws a warning line sample (colour, width, style) across the view. */
     class LineSample(ctx: Context, line: Alerts.Line) : View(ctx) {
         var line: Alerts.Line = line
             set(v) { field = v; invalidate() }
@@ -639,7 +634,6 @@ object Sheets {
         widthText = W.text(a, "", 13f, C.text).apply { minWidth = a.dpi(34f); gravity = Gravity.END }
         wrow.addView(widthText)
         col.addView(wrow, lp())
-        // colour presets: NWS colours plus a few clear map colours
         val presets = (Alerts.VARIANTS.values.map { it.line.color } + Alerts.CLASSIC_PRESET.values.map { it.color } + listOf(
             0xffffffff, 0xffb0b0b0, 0xff00ffff, 0xff1e90ff, 0xff0000ff, 0xff008000, 0xff9400d3, 0xffff69b4, 0xffffd700, 0xff8b4513
         ).map { it.toInt() }).distinct()
@@ -698,7 +692,7 @@ object Sheets {
             val line = Alerts.Line(color, width, kind)
             val isDefault = color == (v.line.color or 0xff000000.toInt()) && width == v.line.width && kind == v.line.kind
             a.prefs.setWarnLine(code, if (isDefault) null else line)
-            if (Alerts.BASE_CODE[v.event] == code) a.prefs.setWarnColor(v.event, null)   // the old 1.1.0 colour
+            if (Alerts.BASE_CODE[v.event] == code) a.prefs.setWarnColor(v.event, null)
             a.rebuildAlerts(); a.rebuild()
             warningLines(a)
         }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -851,7 +845,6 @@ object Sheets {
         if (cat.expireMs > 0) col.addView(W.text(a, "Valid until ${Time.local(cat.expireMs, "EEE h:mm a")}" +
             if (cat.issueMs > 0) "  ·  issued ${Time.local(cat.issueMs)}" else "", 13.5f, C.dim), lp(top = a.dpi(2f)))
         col.addView(W.section(a, "Chance within 25 miles of here"))
-        // day 3 gives one "any severe" probability instead of separate tornado / wind / hail ones
         val anyKeys = setOf("ANY SEVERE", "ANYSEVERE", "PROBABILISTIC")
         val rows = if (hits.any { it.category in anyKeys }) listOf(Triple("ANY", "Any severe weather", "under 5%"))
             else listOf(Triple("TORNADO", "Tornado", "under 2%"), Triple("WIND", "Damaging wind", "under 5%"), Triple("HAIL", "Large hail", "under 5%"))
@@ -954,7 +947,6 @@ object Sheets {
         a.sheets.show("New in RadarForge ${MainActivity.WHATS_NEW}", col)
     }
 
-    /** Getting started: shown on the first launch, and from Settings. */
     fun welcome(a: MainActivity) {
         a.prefs.seenWelcome = true
         a.prefs.seenWhatsNew = MainActivity.WHATS_NEW

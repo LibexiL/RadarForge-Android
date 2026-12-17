@@ -4,11 +4,6 @@ import android.graphics.RectF
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * The shared view: centre (km, radar-centred projection) and zoom (pixels per km),
- * plus how the map area is split into 1, 2 or 4 linked panels. Read by the GL
- * thread and the overlay, written on the UI thread.
- */
 class MapState {
     @Volatile var cx = 0f
     @Volatile var cy = 0f
@@ -16,7 +11,6 @@ class MapState {
     @Volatile var panelCount = 1
     @Volatile var activePanel = 0
 
-    // surface size and the map area inside it (screen pixels, y down)
     @Volatile var surfaceW = 1
     @Volatile var surfaceH = 1
     @Volatile var area = RectF(0f, 0f, 1f, 1f)
@@ -28,7 +22,6 @@ class MapState {
 
     fun snapshot(): View = View(cx, cy, scale, panelRects(), surfaceH)
 
-    /** Panel rectangles in screen pixels (y down). */
     fun panelRects(): List<RectF> {
         val a = area
         val gap = 2f
@@ -73,7 +66,6 @@ class MapState {
         clampCenter()
     }
 
-    /** Zoom by [factor] keeping the km point under the screen point (fx, fy) of panel [i] fixed. */
     fun zoomAt(i: Int, fx: Float, fy: Float, factor: Float) {
         val before = toKm(i, fx, fy)
         scale = min(maxScale, max(minScale, scale * factor))
@@ -83,7 +75,6 @@ class MapState {
         clampCenter()
     }
 
-    /** How far (km) the centre may wander from the projection's origin (wider for model maps). */
     @Volatile var limitKm = 2500f
 
     fun clampCenter() {

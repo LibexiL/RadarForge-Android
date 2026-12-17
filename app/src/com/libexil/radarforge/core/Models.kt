@@ -10,18 +10,10 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/**
- * Weather models (HRRR, NAM 3 km, RAP, GFS) from NOAA's buckets on AWS, like the desktop app's Models view:
- * the same field ids, inputs and maths (radarforge/features/models.py). Only the fields a map needs are
- * downloaded, with byte ranges taken from each file's .idx inventory.
- */
 object Models {
     const val HOUR = 3_600_000L
     const val MS2KT = 1.943844f
 
-    /** Downloads and decodes run here, several at once (a field's inputs, the run search). Only leaf jobs
-     *  go on it, never anything that waits on it, so it can't deadlock. The look-ahead has its own, smaller
-     *  pool, so its requests waiting for the screen's never hold up the screen's. */
     val io: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newFixedThreadPool(6) { r ->
         Thread(r, "rf-model-io").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 }
     }
@@ -29,8 +21,6 @@ object Models {
         Thread(r, "rf-model-io-bg").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 }
     }
 
-    /** Set in a thread that works ahead (hours you haven't stepped to yet): its downloads wait while any
-     *  download for the screen is in flight, so what you asked for always has the whole connection. */
     private val bgFlag = ThreadLocal<Boolean>()
     val isBackground: Boolean get() = bgFlag.get() == true
     fun <T> inBackground(f: () -> T): T {
@@ -39,7 +29,6 @@ object Models {
         try { return f() } finally { bgFlag.set(old) }
     }
 
-    // who's downloading, and how much (for the status line)
     private val dlLock = Object()
     private var fgInFlight = 0
     @Volatile var bytesDownloaded = 0L
@@ -60,8 +49,6 @@ object Models {
         }
     }
 
-    /** Runs [jobs] in parallel on the pool for this thread's priority and returns their results in order
-     *  (rethrows the first failure); keeps the priority flag. */
     private fun <T> parallel(jobs: List<() -> T>): List<T> {
         if (jobs.size <= 1) return jobs.map { it() }
         val bg = isBackground
@@ -72,8 +59,6 @@ object Models {
         }
     }
 
-    /** Opens [n] connections to the model's bucket ahead of the first download (DNS, TCP and TLS, all at
-     *  once, instead of in front of the first map). They're kept alive for the real requests. */
     fun warmConnections(m: ModelDef, n: Int = 3) {
         val url = "https://${m.bucket}.s3.amazonaws.com/"
         for (i in 0 until n) io.execute {
@@ -152,7 +137,6 @@ object Models {
         return rows
     }
 
-    /** stat: "fcst" (instantaneous), "acc0" (from the start), "acc1", "max1" (last hour), "ave", "accspan", "any". */
     fun findEntry(rows: List<IdxEntry>, v: String, level: String, stat: String = "fcst", fh: Int? = null,
                   span: IntArray? = null): IdxEntry? {
         val cands = rows.filter { it.variable.equals(v, true) && it.level.equals(level, true) }
@@ -174,10 +158,8 @@ object Models {
     }
 
     // ---------------------------------------------------------------- downloads and caches
-    /** Set by the app: where downloaded fields are kept (pruned to [cacheBytes]). */
     var cacheDir: File? = null
     var cacheBytes = 300L shl 20
-    /** Swapped in by the tests: (url, start, end) -> bytes; start < 0 means the whole file. */
     var fetcher: (String, Long, Long) -> ByteArray = { url, a, b -> if (a < 0) Net.getBytes(url, 60_000) else Net.getRange(url, a, b) }
 
     private fun have(name: String): Boolean = cacheDir?.let { File(it, name).length() > 0 } ?: false
@@ -228,11 +210,8 @@ object Models {
     /** Bytes between two wanted pieces worth downloading to save a round trip. */
     var coalesceGap = 256_000L
 
-    /** Downloads the pieces of a file a field needs (those not on disk yet) in as few requests as possible:
-     *  pieces next to each other in the file (U and V wind, CAPE and CIN…) come in one range request and
-     *  are then split into the cache. Returns the number of requests. */
     fun fetchEntries(m: ModelDef, run: Long, fh: Int, entries: List<IdxEntry>): Int {
-        if (cacheDir == null) return 0                  // nowhere to keep the pieces: fetched one by one
+        if (cacheDir == null) return 0
         val key = m.key(run, fh)
         val todo = entries.filter { !have(msgName(m, key, it)) }.distinctBy { it.start }.sortedBy { it.start }
         if (todo.isEmpty()) return 0
@@ -256,7 +235,6 @@ object Models {
         return groups.size
     }
 
-    /** Decoded fields kept in memory, up to [gridCells] values in all (an HRRR field is 1.9 million). */
     var gridCells = 14_000_000L
     private val grids = LinkedHashMap<String, Grib2.Grid>(16, 0.75f, true)
 
@@ -288,11 +266,8 @@ object Models {
         return l.objects.filter { it.key.endsWith(".idx") }.mapNotNull { m.fhOf(it.key) }.filter { it in allowed }.distinct().sorted()
     }
 
-    /** Lists one run's hours (swapped in by the tests). */
     var lister: (ModelDef, Long) -> List<Int> = { m, r -> listRun(m, r) }
 
-    /** The newest runs that have at least their first hours, newest first. Every candidate cycle is listed
-     *  at once: one round trip instead of up to ten in a row. */
     fun latestRuns(m: ModelDef, count: Int = 3, now: Long = System.currentTimeMillis()): List<Run> {
         var t = now / HOUR * HOUR
         t -= ((t / HOUR) % m.cycleEvery) * HOUR
@@ -308,7 +283,6 @@ object Models {
         return out
     }
 
-    /** The run list found last time, kept on disk: a model opens straight away while it's looked up again. */
     fun cachedRuns(m: ModelDef, maxAgeMs: Long = 12 * HOUR): List<Run> {
         val f = File(cacheDir ?: return emptyList(), "runs_${m.id}.txt")
         if (!f.exists() || System.currentTimeMillis() - f.lastModified() > maxAgeMs) return emptyList()
@@ -631,7 +605,6 @@ object Models {
 
     private val WIND_PAIRS = listOf("u" to "v", "u5" to "v5", "u10" to "v10", "su" to "sv")
 
-    /** The turn from grid to earth axes at each point of a Lambert grid (the last grid's, kept). */
     private var rotation: Triple<String, FloatArray, FloatArray>? = null
 
     private fun rotationOf(g: Grib2.Grid, l: Grib2.Lcc): Pair<FloatArray, FloatArray> {
@@ -667,7 +640,6 @@ object Models {
         return eu to ev
     }
 
-    /** The first recipe this hour's index can feed, with its inputs; or null and why not. */
     private fun pick(m: ModelDef, fd: FieldDef, rows: List<IdxEntry>, fh: Int): Pair<Recipe?, Any> {
         var lastErr: String? = null
         for (rec in fd.recipes) {
@@ -695,8 +667,6 @@ object Models {
         return null to (lastErr ?: "${fd.name} isn't available from ${m.name}")
     }
 
-    /** Downloads (to the disk cache, without decoding) what a field needs for one hour: for looking ahead.
-     *  Returns how many pieces. Running totals aren't fetched ahead. */
     fun fetchInputs(modelId: String, run: Long, fh: Int, fid: String): Int {
         val m = MODELS.getValue(modelId)
         val fd = FIELDS.getValue(fid)
@@ -718,7 +688,6 @@ object Models {
         for (rec in listOfNotNull(rec0)) {
             @Suppress("UNCHECKED_CAST")
             val picks = found as Map<String, IdxEntry>
-            // every input downloaded (as few requests as possible) and decoded at the same time
             fetchEntries(m, run, fh, picks.values.toList())
             val got = parallel(picks.values.map { e -> { decoded(m, run, fh, e) } })
             val grids = picks.keys.zip(got).toMap()
@@ -737,7 +706,6 @@ object Models {
         throw Unavailable(lastErr ?: "${fd.name} isn't available from ${m.name}")
     }
 
-    /** Amount of an accumulated variable over (prev, cur], from the buckets the files carry. */
     fun increment(m: ModelDef, run: Long, prev: Int, cur: Int, v: String = "APCP"): FloatArray {
         val accs = idx(m, run, cur).filter { it.variable == v && it.level == "surface" && it.stat == "acc" && it.accSpan != null }
         accs.firstOrNull { val s = it.accSpan!!; s[0] == prev && s[1] == cur }?.let { return decoded(m, run, cur, it).values }
@@ -753,7 +721,6 @@ object Models {
         throw Unavailable("no $v amount for hours $prev-$cur")
     }
 
-    /** Sums each step's precipitation (times the share that's snow / freezing rain) up to fh. */
     fun accumulate(modelId: String, run: Long, fh: Int, fid: String, hours: List<Int>? = null): ModelField {
         val m = MODELS.getValue(modelId)
         val fd = FIELDS.getValue(fid)
@@ -798,7 +765,6 @@ object Models {
         return String.format(Locale.US, "%.${fd.decimals}f %s", v, fd.units).trim()
     }
 
-    /** Regions for the area picker: name -> (lat, lon, width km). */
     val REGIONS = linkedMapOf(
         "CONUS" to Triple(38.5, -97.0, 4900.0), "Northeast" to Triple(42.5, -74.5, 1300.0),
         "Mid-Atlantic" to Triple(38.8, -77.5, 1100.0), "Southeast" to Triple(32.5, -84.5, 1500.0),

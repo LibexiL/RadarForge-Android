@@ -29,19 +29,12 @@ import com.libexil.radarforge.ui.dpi
 import java.util.Locale
 import java.util.concurrent.Executors
 
-/**
- * The Models view: HRRR, NAM 3 km, RAP and GFS maps like Pivotal Weather's, on the same map as the radar.
- * Up to four panels, each with its own field; one model, run and forecast hour for all of them.
- */
 class ModelsMode(private val a: MainActivity) {
     private val main = Handler(Looper.getMainLooper())
-    // maps for the screen (3 at once: a field's own downloads run in parallel on Models.io), and a separate
-    // single worker that looks ahead, so looking ahead never holds up what you asked for
     private val exec = java.util.concurrent.ThreadPoolExecutor(3, 3, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
         java.util.concurrent.PriorityBlockingQueue<Runnable>()) { r -> Thread(r, "rf-models").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
     private val jobSeq = java.util.concurrent.atomic.AtomicLong()
 
-    /** A map job: the hour on screen first (priority 0), then the nearest hours; same priority, oldest first. */
     private inner class Job(val prio: Int, val body: () -> Unit) : Runnable, Comparable<Job> {
         val seq = jobSeq.incrementAndGet()
         override fun run() = body()
@@ -93,7 +86,6 @@ class ModelsMode(private val a: MainActivity) {
         val m = model()
         if (m.id in runsLoading) return
         if (runs[m.id] == null) {
-            // the list found last time: the first map starts now, while the newest runs are looked up
             val known = Models.cachedRuns(m)
             if (known.isNotEmpty()) { runs[m.id] = known; clampHour(); if (active) request() }
         }
@@ -143,7 +135,6 @@ class ModelsMode(private val a: MainActivity) {
         return "${model().id}/${r.timeMs}/$fh/$fid/${g.region}"
     }
 
-    /** Pictures for the panels on screen, then the next hours (so stepping and playing don't wait). */
     fun request() {
         if (!active) return
         val r = run() ?: return
@@ -154,7 +145,6 @@ class ModelsMode(private val a: MainActivity) {
         val hrs = r.hours
         val i = hrs.indexOf(fh)
         if (i >= 0 && fields.all { keyOf(it, fh)?.let { k -> k in pictures || k in errors } == true }) {
-            // the map is up: the hours either side get made too, so stepping doesn't wait
             for (d in intArrayOf(1, -1, 2)) hrs.getOrNull(i + d)?.let { h -> for (f in fields) want(f, h) }
             lookFurther(r, fh, fields, hrs, i)
         }
@@ -162,8 +152,6 @@ class ModelsMode(private val a: MainActivity) {
 
     private var aheadToken: String? = null
 
-    /** Downloads (no drawing) the next two hours after those, the hour indexes around this one, and after a
-     *  moment on the same hour, the other fields of the same kind (Wi-Fi only: that's a lot of data). */
     private fun lookFurther(r: Models.Run, fh: Int, fields: List<String>, hrs: List<Int>, i: Int) {
         val m = model()
         val token = "${m.id}/${r.timeMs}/$fh/${fields.joinToString(",")}"
@@ -179,8 +167,6 @@ class ModelsMode(private val a: MainActivity) {
         main.removeCallbacks(groupTick)
         if (!metered()) {
             main.postDelayed(groupTick, 2500L)
-            // on Wi-Fi: then the rest of the run for these fields, ahead first (a day of steps), so playing
-            // through it and stepping far never wait on the network
             val far = (i + 5 until minOf(hrs.size, i + 28)).map { hrs[it] } + (i - 2 downTo maxOf(0, i - 8)).map { hrs[it] }
             for (h in far) for (f in fields) ahead.execute {
                 if (still() && !metered()) try { Models.inBackground { Models.fetchInputs(m.id, r.timeMs, h, f) } } catch (_: Exception) {}
@@ -217,7 +203,6 @@ class ModelsMode(private val a: MainActivity) {
         val hrs = r.hours
         fun dist() = Math.abs(hrs.indexOf(fh) - hrs.indexOf(p.modelFh)).let { if (fh == p.modelFh) 0 else it }
         exec.execute(Job(dist()) {
-            // looking ahead for an hour you've already moved away from: drop it
             if (dist() > 3 || !active || model().id != m.id) {
                 main.post { pending.remove(key) }
                 return@Job
@@ -286,7 +271,6 @@ class ModelsMode(private val a: MainActivity) {
     var active = false
         private set
 
-    /** Builds what's drawn: called by MainActivity.rebuild() while the Models view is on. */
     fun rebuild() {
         val g = geo
         ensureGeo()
@@ -312,13 +296,11 @@ class ModelsMode(private val a: MainActivity) {
             var pic = key?.let { pictures[it] }
             var stale = false
             if (pic == null) {
-                // keep showing this panel's last picture while the new one loads (no flashing to empty)
                 pic = pictures.values.lastOrNull { it.fid == fid && it.key.startsWith("${m.id}/") && it.key.endsWith("/${g?.region}") }
                 stale = pic != null
             }
             val pd = ArrayList<LayerDraw>()
             if (pic != null) {
-                // dark height lines turn light on a dark map, or they'd vanish where nothing is shaded
                 val lc = if (C.dark && (pic.lineColor and 0xffffff) < 0x404040) 0xffdcdcdc.toInt() else pic.lineColor
                 pic.lines?.let { pd.add(LayerDraw(it, lc, 1.3f * d)) }
                 pic.zero?.let { pd.add(LayerDraw(it, 0xff3a6dff.toInt(), 2.0f * d, halo = true)) }
@@ -438,7 +420,6 @@ class ModelsMode(private val a: MainActivity) {
         p.modelRun = 0L
         setPlaying(false)
         errors.clear()
-        // the GFS reaches the tropics; the 3 km models only the lower 48
         if (id != "gfs" && p.modelRegion == "Atlantic tropics") p.modelRegion = "CONUS"
         Models.warmConnections(model())
         refreshRuns()
@@ -473,10 +454,6 @@ class ModelsMode(private val a: MainActivity) {
         changed()
     }
 
-    /**
-     * Opens the Models view on a set of maps (one per panel: 2 or 4) or one field in the active panel, optionally
-     * with a model and an area (the Severe / Winter / Tropical sheets' buttons).
-     */
     fun openSet(fields: List<String>, model: String? = null, region: String? = null) {
         if (model != null && model != p.modelId && model in Models.MODELS) {
             p.modelId = model; p.modelRun = 0L; errors.clear(); refreshRuns(); clampHour()
@@ -527,7 +504,6 @@ class ModelsMode(private val a: MainActivity) {
         a.rebuild()
     }
 
-    // play through the forecast hours, waiting for each picture
     private var playing = false
     private val playTick = object : Runnable {
         override fun run() {
@@ -562,7 +538,6 @@ class ModelsMode(private val a: MainActivity) {
     private lateinit var playBtn: IconView
     private lateinit var panelsBtn: IconView
 
-    /** The fields most people want, one tap away (the rest are under "All fields"). */
     val QUICK_FIELDS = listOf("refc", "mslp", "cape_ml", "stp", "srh01", "shear06", "uh25", "t2m", "td2m", "wind10", "qpf", "ptype",
         "snow10", "h500", "w250")
 

@@ -15,12 +15,10 @@ enum class Product(
     ZDR("ZDR", "Differential Reflectivity", "ZDR", "Dual-Pol", "ZDR", "ZDR", "dB", 2),
     CC("CC", "Correlation Coefficient", "CC", "Dual-Pol", "RHO", "CC", "", 3),
     PHI("PHI", "Differential Phase", "PHI", "Dual-Pol", "PHI", "PHI", "deg", 1),
-    /** (1.7) Reflectivity coloured by precipitation type (rain / snow / sleet / freezing rain) from the HRRR. */
     PTYPE("PTYPE", "Precipitation Type", "P-Type", "Derived", "REF", "PTYPE", "dBZ", 0);
 
     val isVelocity: Boolean get() = units == "m/s"
 
-    /** Doppler velocity (aliased, so smoothing unfolds neighbours first). */
     val isDoppler: Boolean get() = this == VEL || this == SRV
 
     companion object {
@@ -28,17 +26,14 @@ enum class Product(
     }
 }
 
-/** One antenna pass at an angle; a split cut (surveillance + Doppler) is merged into one scan. */
 class Scan(val elevation: Float, val timeMs: Long, val sweeps: MutableMap<String, Sweep>) {
     internal var parts = 1
 }
 
-/** All scans at (about) one elevation angle, oldest first (SAILS repeats the lowest tilt). */
 class Tilt(val elevation: Float, val scans: MutableList<Scan>) {
     val label: String
         get() = String.format(java.util.Locale.US, "%.1f°", elevation) + if (scans.size > 1) " ×${scans.size}" else ""
 
-    /** Newest scan holding this moment (e.g. the last SAILS cut). */
     fun sweep(moment: String): Sweep? {
         for (i in scans.indices.reversed()) scans[i].sweeps[moment]?.let { return it }
         return null
@@ -70,7 +65,6 @@ object Tilts {
         return tilts
     }
 
-    /** Index of the tilt closest to [elevation] (keeps the user's angle when volumes change). */
     fun closest(tilts: List<Tilt>, elevation: Float): Int {
         if (tilts.isEmpty()) return -1
         var best = 0
@@ -79,10 +73,6 @@ object Tilts {
     }
 }
 
-/**
- * One product at one tilt, ready to draw: rays sorted by azimuth, with the
- * angular bounds of each ray. Gate codes are kept raw; the GPU decodes them.
- */
 class Field(
     val product: Product,
     val site: String,
@@ -101,10 +91,9 @@ class Field(
     val codes8: ByteArray?,
     val codes16: CharArray?,
     val nyquist: Float,
-    val stormU: Float,        // m/s, storm motion for SRV (0 otherwise)
+    val stormU: Float,
     val stormV: Float,
     val complete: Boolean,
-    /** "" for the radar's own data; otherwise what was done to it (dealiased, Σ trail...), so GPU copies don't mix. */
     val variant: String = "",
 ) {
     val maxRange: Float get() = firstGate + gateSpacing * (nGates - 0.5f)
@@ -113,13 +102,11 @@ class Field(
     /** Largest code the gate words can hold. */
     val maxCode: Int get() = if (codes8 != null) 255 else 65535
 
-    /** The same rays and gates with new codes (and product / storm motion / Nyquist as given). */
     fun withCodes(c8: ByteArray?, c16: CharArray?, variant: String, product: Product = this.product, nyquist: Float = this.nyquist,
                   stormU: Float = this.stormU, stormV: Float = this.stormV) =
         Field(product, site, volumeMs, sweepMs, elevation, nRays, nGates, firstGate, gateSpacing, scale, offset,
             azCenter, azLo, azHi, c8, c16, nyquist, stormU, stormV, complete, variant)
 
-    /** Every gate's value (storm motion removed for SRV); NaN for no echo, +Infinity for range folded. */
     fun values(): FloatArray {
         val out = FloatArray(nRays * nGates)
         val srv = product == Product.SRV && (stormU != 0f || stormV != 0f)
@@ -134,7 +121,6 @@ class Field(
         return out
     }
 
-    /** Codes for [values] in this field's scale (NaN -> 0, +Infinity -> 1, the rest clamped to 2..maxCode). */
     fun encode(values: FloatArray): Pair<ByteArray?, CharArray?> {
         val hi = maxCode
         fun code(v: Float): Int = when {
@@ -151,16 +137,11 @@ class Field(
         return if (codes8 != null) codes8[i].toInt() and 0xff else codes16!![i].code
     }
 
-    /**
-     * This sweep (still being scanned) drawn over [prev], the same tilt's last complete sweep: the rays scanned
-     * so far, and [prev]'s rays where the antenna hasn't been yet, so the panel never shows a blank wedge.
-     * Null when the two can't be combined (different gates, encoding or product).
-     */
     fun overlaidOn(prev: Field): Field? {
         if (prev.product != product || prev.nRays == 0 || nRays == 0) return null
         if ((codes8 == null) != (prev.codes8 == null) || prev.scale != scale || prev.offset != offset) return null
         if (Math.abs(prev.firstGate - firstGate) > 0.01f || Math.abs(prev.gateSpacing - gateSpacing) > 0.001f) return null
-        val bins = 720                                         // half-degree bins covered by this sweep's rays
+        val bins = 720
         val covered = BooleanArray(bins)
         for (r in 0 until nRays) {
             val span = ((azHi[r] - azLo[r]) % 360f + 360f) % 360f
@@ -169,7 +150,6 @@ class Field(
         }
         val fill = (0 until prev.nRays).filter { !covered[(((prev.azCenter[it] % 360f + 360f) % 360f) * 2f).toInt() % bins] }
         if (fill.isEmpty()) return null
-        // (source, ray) pairs sorted by azimuth: 0 = this sweep, 1 = the previous one
         val rows = ((0 until nRays).map { 0 to it } + fill.map { 1 to it })
             .sortedBy { (src, r) -> if (src == 0) azCenter[r] else prev.azCenter[r] }
         val n = rows.size
@@ -192,7 +172,6 @@ class Field(
 
     class Sample(val value: Float, val rangeFolded: Boolean, val slantKm: Double, val heightKm: Double, val azimuth: Double)
 
-    /** Value at azimuth (deg) / ground distance (km) from the radar, or null outside the data. */
     fun sample(azDeg: Double, groundKm: Double): Sample? {
         if (nRays == 0) return null
         var lo = 0; var hi = nRays
@@ -220,7 +199,6 @@ class Field(
     }
 
     companion object {
-        /** Builds the field for [product] from [sweep]; null when the sweep lacks the moment. */
         fun from(product: Product, site: String, volumeMs: Long, sweep: Sweep,
                  stormDirFrom: Float = 240f, stormKts: Float = 30f): Field? {
             val m = sweep.moments[product.moment] ?: return null

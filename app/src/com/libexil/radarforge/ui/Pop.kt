@@ -11,14 +11,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/**
- * Pop-out menus: a small card that opens next to the button that asked for it (above a button in the bottom
- * dock, below one in the top bar). A tap outside it or Back closes it. One at a time.
- */
 class PopHost(ctx: Context) : FrameLayout(ctx) {
     private var card: View? = null
     private var anchorView: View? = null
-    /** The pop-out's key (e.g. "product"), so the same button closes it again. */
     var key: String? = null
         private set
     var onClosed: (() -> Unit)? = null
@@ -29,17 +24,11 @@ class PopHost(ctx: Context) : FrameLayout(ctx) {
         isClickable = true
     }
 
-    /** The system bars / cutout (px): pop-outs stay clear of them. */
     var safe = android.graphics.Rect()
 
-    // this view is GONE (and unmeasured) while no pop-out is open: go by the window it fills
     private fun hostW() = (parent as? View)?.width?.takeIf { it > 0 } ?: width
     private fun hostH() = (parent as? View)?.height?.takeIf { it > 0 } ?: height
 
-    /**
-     * Shows [content] next to [anchor]. [above]: opens upwards (bottom dock); otherwise downwards (top bar).
-     * [alignEnd]: the card's right edge lines up with the anchor's. [widthDp] 0 = as wide as the content needs.
-     */
     fun show(key: String, anchor: View, content: View, widthDp: Float = 0f, above: Boolean = true,
              alignEnd: Boolean = false, scroll: Boolean = false, scrollToEnd: Boolean = false) {
         close(immediate = true)
@@ -71,7 +60,6 @@ class PopHost(ctx: Context) : FrameLayout(ctx) {
         card = c
         val w = if (widthDp > 0f) minOf(dpi(widthDp), hostW() - dpi(20f)).coerceAtLeast(dpi(120f)) else LayoutParams.WRAP_CONTENT
         addView(c, LayoutParams(w, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
-        // place it once it has its size (the first layout after showing)
         c.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
             override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
                 if (v.width == 0 || this@PopHost.width == 0) return
@@ -102,7 +90,6 @@ class PopHost(ctx: Context) : FrameLayout(ctx) {
         val ax = relX(a)
         var x = if (alignEnd) ax + a.width - c.width else ax
         x = x.coerceIn(m + safe.left, maxOf(m + safe.left, width - m - safe.right - c.width))
-        // above: clear of the whole bottom dock, not just the button, so it never covers the dock
         val dockTop = (a.parent as? View)?.let { p -> relY(p) } ?: relY(a)
         var y = if (above) minOf(relY(a), dockTop) - c.height - dpi(8f) else relY(a) + a.height + dpi(8f)
         y = y.coerceIn(m + safe.top, maxOf(m + safe.top, height - m - safe.bottom - c.height))
@@ -113,7 +100,6 @@ class PopHost(ctx: Context) : FrameLayout(ctx) {
         c.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(140).start()
     }
 
-    /** Lays the card out again (its content changed size) and keeps it beside its button. */
     fun refit() {
         val c = card ?: return
         c.requestLayout()
@@ -162,7 +148,6 @@ object PopUi {
         if (on) rounded(Themes.withAlpha(C.accent, 0x2e), ctx.dp(12f), C.accent, ctx.dpi(1.5f))
         else rounded(Themes.withAlpha(C.text, 0x0d), ctx.dp(12f))
 
-    /** A product tile: code, name and a colour strip. */
     fun tile(ctx: Context, code: String, name: String, strip: Bitmap?, on: Boolean, onClick: () -> Unit): View =
         LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -183,7 +168,6 @@ object PopUi {
             }, LinearLayout.LayoutParams(-1, ctx.dpi(4f)).apply { topMargin = ctx.dpi(6f) })
         }
 
-    /** A menu row: icon, title and an optional line under it. */
     fun row(ctx: Context, icon: Icon?, title: String, sub: String? = null, on: Boolean = false, onClick: () -> Unit): View =
         LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -201,7 +185,6 @@ object PopUi {
             addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         }
 
-    /** A text row for lists (tilts): label left, a dim note right. */
     fun listItem(ctx: Context, label: String, note: String?, on: Boolean, onClick: () -> Unit): View =
         LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -225,7 +208,6 @@ object PopUi {
             setOnClickListener { onClick() }
         }
 
-    /** A picture choice (panel layouts): icon over a label. */
     fun choice(ctx: Context, icon: Icon, label: String, on: Boolean, onClick: () -> Unit): View =
         LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL

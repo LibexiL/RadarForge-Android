@@ -25,11 +25,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/**
- * The winter and tropical layers on the radar map: the freezing line, snowfall and rainfall totals, county-shaded
- * winter / tropical alerts, and hurricanes (storms, cones, wind fields, coastal warnings, model tracks, the outlook,
- * past tracks and buoys).
- */
 class WeatherLayers(private val a: MainActivity) {
     private val main = Handler(Looper.getMainLooper())
     private val exec = Executors.newFixedThreadPool(2) { r -> Thread(r, "rf-wx").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
@@ -50,7 +45,6 @@ class WeatherLayers(private val a: MainActivity) {
 
     private fun site() = a.geo?.site
 
-    /** Says once (per message) why a layer the user switched on isn't showing. */
     private fun failed(msg: String) {
         if (msg == status) return
         status = msg
@@ -85,10 +79,9 @@ class WeatherLayers(private val a: MainActivity) {
             }
         }
         fun total(kind: String, hours: Int, cur: String?, setKey: (String) -> Unit, set: (Winter.Total) -> Unit, make: () -> Winter.Total) {
-            // the newest totals (the loop's frames span an hour or so: reloading them per frame would just churn)
             val key = "$kind/${s.id}/$hours/${System.currentTimeMillis() / 1_800_000L}"
             if (key == cur) return
-            setKey(key)                     // (the old picture stays until the new one is in)
+            setKey(key)
             exec.execute {
                 val res = try { make() } catch (e: Throwable) {
                     RfLog.w("$kind: $e")
@@ -161,7 +154,6 @@ class WeatherLayers(private val a: MainActivity) {
     var buoys: List<Tropical.Buoy> = emptyList(); private set
     var stormsTime = 0L; private set
     var tropicalError: String? = null; private set
-    /** Past storms drawn as tracks (a picked past storm, or historic tracks near a place). */
     var history: List<Tropical.PastStorm> = emptyList()
         set(v) { field = v; historyProj.clear(); a.rebuild() }
     private var loading = HashSet<String>()
@@ -228,7 +220,6 @@ class WeatherLayers(private val a: MainActivity) {
         }
     }
 
-    /** Loads a basin's past storms for the Tropical sheet (blocking: call off the main thread). */
     fun pastStorms(basin: String): List<Tropical.PastStorm> {
         val cache = java.io.File(a.cacheDir, "tropical").apply { mkdirs() }
         val idx = java.io.File(cache, "hurdat_index.html")
@@ -243,7 +234,6 @@ class WeatherLayers(private val a: MainActivity) {
         return Tropical.parseHurdat2(text)
     }
 
-    /** This season's storms (not in HURDAT2 yet), from the ATCF b-decks (blocking). */
     fun recentSeason(basin: String, year: Int): List<Tropical.PastStorm> {
         val html = Net.getText("${Tropical.ATCF}/btk/", 30_000)
         return Tropical.bdeckNames(html, basin, year).mapNotNull { fn ->
@@ -321,7 +311,6 @@ class WeatherLayers(private val a: MainActivity) {
     private fun across(st: MapState) = st.viewWidthKm()
 
     // ---------------------------------------------------------------- the decor (overlay drawing)
-    /** County-shaded winter / tropical alerts: under everything else. */
     inner class AreaDecor : OverlayView.Decor {
         override val below = true
         override fun draw(c: Canvas, r: RectF, state: MapState, density: Float) {
@@ -510,7 +499,6 @@ class WeatherLayers(private val a: MainActivity) {
             if (!taken.add(ck)) continue
             val spd = b.wspdKt; val dir = b.wdir
             if (spd != null && dir != null && spd >= 2.5) {
-                // a simple barb: shaft toward where the wind comes from, one tick per 10 kt
                 val ang = Math.toRadians(dir)
                 val dx = sin(ang).toFloat(); val dy = -cos(ang).toFloat()
                 val len = 20f * d
@@ -547,7 +535,6 @@ class WeatherLayers(private val a: MainActivity) {
         label.textAlign = Paint.Align.LEFT
     }
 
-    /** The cyclone glyph: a disc with two curved arms (a plain disc for depressions). */
     private fun symbol(c: Canvas, x: Float, y: Float, wind: Double) {
         val d = density
         val r = 8f * d
@@ -582,7 +569,6 @@ class WeatherLayers(private val a: MainActivity) {
 
     val decors: List<OverlayView.Decor> = listOf(AreaDecor(), WinterDecor(), TropicalDecor())
 
-    /** Lines for the inspector: snowfall / rainfall / temperature at a point. */
     fun readout(km: FloatArray): List<String> {
         val out = ArrayList<String>()
         snowfall?.takeIf { p.layer("snowfall") }?.let { t -> val v = t.valueAt(km[0], km[1]); if (!v.isNaN()) out.add(String.format(Locale.US, "Snowfall %.1f in (%s)", v, t.label)) }
@@ -590,7 +576,6 @@ class WeatherLayers(private val a: MainActivity) {
         return out
     }
 
-    /** HRRR temperature and type at a point, if the freezing-line / P-type grid is here. */
     fun surfaceAt(km: FloatArray, tMs: Long): Pair<Int, Float>? {
         val s = site() ?: return null
         val g = frzGrid?.takeIf { it.lat0 == s.lat && it.lon0 == s.lon } ?: Winter.peek(s.lat, s.lon, if (tMs > 0) tMs else System.currentTimeMillis()) ?: return null

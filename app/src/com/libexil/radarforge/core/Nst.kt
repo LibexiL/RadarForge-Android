@@ -3,13 +3,8 @@ package com.libexil.radarforge.core
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/**
- * The NWS storm-cell tracking product (Level III NST, code 58): every storm cell the radar is tracking, where it
- * has been and where it is forecast to be every 15 minutes. Positions are km east / north of the radar.
- */
 object Nst {
     class Cell(val id: String, val x: Float, val y: Float, val past: FloatArray, val fcst: FloatArray) {
-        /** Motion in km per minute (u east, v north), from the forecast positions; null when there are none. */
         val motion: FloatArray? get() {
             val n = fcst.size / 2
             if (n < 2) return null
@@ -22,7 +17,6 @@ object Nst {
 
     private const val SCALE = 0.25f        // symbology positions are in 1/4 km
 
-    /** Decodes an NST file (with or without its WMO header); throws on anything else. */
     fun parse(input: ByteArray): Product {
         val raw = if (findStart(input) == null) inflateBlocks(input) ?: input else input
         val start = findStart(raw) ?: throw IllegalArgumentException("not an NST product")
@@ -37,7 +31,6 @@ object Nst {
         val compressed = (b.getShort(base + 100).toInt() and 0xffff) == 1
         val symOff = b.getInt(base + 108)
         if (compressed) {
-            // everything after the description block is bzip2: rebuild header + description + the rest
             val rest = Bzip2.decompress(raw, base + 120, raw.size - base - 120)
             data = ByteArray(120 + rest.size)
             System.arraycopy(raw, base, data, 0, 120)
@@ -48,7 +41,6 @@ object Nst {
         return Product(lat, lon, volumeMs, cells)
     }
 
-    /** Products off the satellite broadcast come as zlib blocks after the headers: inflated and joined. */
     private fun inflateBlocks(raw: ByteArray): ByteArray? {
         var i = 0
         while (i < minOf(raw.size - 1, 120)) {
@@ -79,7 +71,6 @@ object Nst {
         return out.toByteArray()
     }
 
-    /** Where the message header starts: product code 58 there and the description block's -1 divider 18 bytes on. */
     private fun findStart(raw: ByteArray): Int? {
         for (i in 0 until minOf(raw.size - 140, 200)) {
             if (raw[i].toInt() == 0 && raw[i + 1].toInt() == 58 && raw[i + 18] == 0xff.toByte() && raw[i + 19] == 0xff.toByte()) return i
@@ -108,7 +99,7 @@ object Nst {
                 val n = b.getShort(q + 2).toInt() and 0xffff
                 val body = q + 4
                 when (code) {
-                    2 -> {                                                 // special symbol: '"' = current position
+                    2 -> {
                         val i = b.getShort(body) * SCALE; val j = b.getShort(body + 2) * SCALE
                         val txt = String(ByteArray(n - 4) { b.get(body + 4 + it) }, Charsets.US_ASCII)
                         if (txt.contains('"')) { cur = Builder().also { it.x = i; it.y = j; out.add(it) } }
@@ -123,7 +114,7 @@ object Nst {
                             r += 6
                         }
                     }
-                    23, 24 -> {                                            // SCIT past / forecast: markers and a track
+                    23, 24 -> {
                         var r = body
                         var track: FloatArray? = null
                         while (r + 4 <= body + n) {
@@ -147,12 +138,10 @@ object Nst {
         Cell(it.id ?: "", it.x, it.y, it.past ?: FloatArray(0), it.fcst ?: FloatArray(0))
     }
 
-    /** "SHV" for KSHV (Level III files go by the three-letter id). */
     fun l3Id(site: String): String = if (site.length == 4 && site[0] in "KP") site.substring(1) else site
 
     private val KEY = Regex("_NST_(\\d{4})_(\\d{2})_(\\d{2})_(\\d{2})_(\\d{2})_(\\d{2})$")
 
-    /** The time of an NST file on AWS from its key ("SHV_NST_2026_12_05_19_16_43"). */
     fun keyTime(key: String): Long? {
         val m = KEY.find(key) ?: return null
         val c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"))
@@ -162,7 +151,6 @@ object Nst {
         return c.timeInMillis
     }
 
-    /** The file for a scan at [timeMs]: the newest made at most 3 minutes after it (they follow the volume). */
     fun pick(keys: List<Pair<String, Long>>, timeMs: Long): String? =
         keys.filter { it.second <= timeMs + 3 * 60_000L && it.second >= timeMs - 15 * 60_000L }.maxByOrNull { it.second }?.first
 }

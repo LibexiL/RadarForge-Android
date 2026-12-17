@@ -2,18 +2,9 @@ package com.libexil.radarforge.core
 
 import kotlin.math.pow
 
-/**
- * A JPEG 2000 decoder for the pictures inside GRIB2 fields (data template 5.40, how NOAA packs the RAP and
- * NAM): a raw codestream or a JP2 file, one component (the first is returned), one or more tiles, the
- * reversible 5/3 wavelet (lossless, what NOAA uses) and the irreversible 9/7, tag trees, the MQ coder and the
- * three EBCOT coding passes. Follows the structure of pdf.js's jpx.js. Not supported: COC, packed packet
- * headers (PPM/PPT), the bypass / termall / vertically-causal code-block modes, PCRL and CPRL progression
- * with several precincts.
- */
 class JpxException(msg: String) : Exception(msg)
 
 object Jpx {
-    /** The first component's samples, row by row, as the codestream stores them (unsigned unless [signed]). */
     class Image(val width: Int, val height: Int, val precision: Int, val signed: Boolean, val samples: IntArray)
 
     private fun u8(d: ByteArray, p: Int) = d[p].toInt() and 0xff
@@ -24,7 +15,7 @@ object Jpx {
 
     fun decode(data: ByteArray): Image {
         if (data.size >= 2 && u16(data, 0) == 0xFF4F) return codestream(data, 0, data.size)
-        var pos = 0                                                // a JP2 file: find the codestream box
+        var pos = 0
         while (pos + 8 <= data.size) {
             var len = u32(data, pos)
             val type = u32(data, pos + 4)
@@ -185,7 +176,7 @@ object Jpx {
             val pn = pi + pj * rs.numPrecinctsWide
             val cb = CodeBlock(i, j, x0, y0, x1, y1, pn)
             val pr = sb.precincts.getOrPut(pn) { Precinct(i, j) }
-            if (i < pr.cbxMin || j < pr.cbyMin) {            // (precincts are met in raster order; keep the box right anyway)
+            if (i < pr.cbxMin || j < pr.cbyMin) {
                 val np = Precinct(minOf(i, pr.cbxMin), minOf(j, pr.cbyMin)).apply { cbxMax = maxOf(i, pr.cbxMax); cbyMax = maxOf(j, pr.cbyMax) }
                 sb.precincts[pn] = np
                 for (o in sb.codeblocks) if (o.precinctNumber == pn) o.precinct = np
@@ -198,7 +189,6 @@ object Jpx {
         }
     }
 
-    /** Packets in progression order: the next (layer, resolution, component, precinct) each time. */
     private class PacketIterator(val t: Tile, cod: Cod) {
         private val layers = cod.layers
         private val comps = t.comps.size
@@ -415,7 +405,6 @@ object Jpx {
             }
             if (clow > 0xffff) { chigh += clow shr 16; clow = clow and 0xffff }
         }
-        /** [cx]: context states, [idx] / [mps] arrays. */
         fun readBit(idx: IntArray, mps: IntArray, cx: Int): Int {
             var i = idx[cx]; var m = mps[cx]
             val q = QE[i]
@@ -446,7 +435,6 @@ object Jpx {
     // ------------------------------------------------------------------ the bit-plane coder (Annex D)
     private const val UNIFORM = 17
     private const val RUNLENGTH = 18
-    // context label by the packed neighbour count: h (bits 0-1) + v (bits 2-3) * 4 + d (bits 4-6) * 16
     private val LABELS_LL = IntArray(128); private val LABELS_HL = IntArray(128); private val LABELS_HH = IntArray(128)
     init {
         for (h in 0..2) for (v in 0..2) for (d in 0..4) {
@@ -476,7 +464,7 @@ object Jpx {
         val neighbors = IntArray(n)
         val sign = ByteArray(n)
         val magnitude = IntArray(n)
-        val flags = ByteArray(n)                  // 1 processed this plane, 2 first refinement pending
+        val flags = ByteArray(n)
         val bitsDecoded = IntArray(n) { zeroBitPlanes }
         val cxIndex = IntArray(19); val cxMps = IntArray(19)
         lateinit var mq: MQ
@@ -650,7 +638,6 @@ object Jpx {
         }
     }
 
-    /** One tile component: its samples (unsigned-shifted), row by row. */
     private fun decodeTileComponent(tc: TileComp, precision: Int, signed: Boolean): IntArray {
         val cod = tc.cod; val qcd = tc.qcd
         val reversible = cod.reversible
@@ -671,7 +658,6 @@ object Jpx {
                 for (cb in sb.codeblocks) decodeCodeblock(cb, sb, coefs, rw, rs.x0, rs.y0, r > 0, delta, mb, reversible, cod)
             }
             if (r > 0) {
-                // the lower resolution's picture goes to the even positions, then rows and columns are synthesised
                 val ll = prev!!
                 for (vb in 0 until ph) {
                     val v = 2 * (pv0 + vb) - rs.y0
@@ -692,7 +678,6 @@ object Jpx {
         return out
     }
 
-    /** 2D_SR (F.3.2): rows then columns, each by the 1D synthesis with symmetric extension. */
     private fun synthesize(a: FloatArray, w: Int, h: Int, u0: Int, v0: Int, reversible: Boolean) {
         if (w == 0 || h == 0) return
         val pad = 4
@@ -717,15 +702,12 @@ object Jpx {
     private const val G97 = 0.882911075530934f
     private const val D97 = 0.443506852043971f
 
-    /** 1D_SR (F.3.7) on buf[off until off+len], which holds Y(i0 .. i1); [i0] gives the parity of buf[off]. */
     private fun sr1d(x: FloatArray, off: Int, len: Int, i0: Int, reversible: Boolean) {
         // periodic symmetric extension, 4 each side
         for (k in 1..4) { x[off - k] = x[off + k]; x[off + len - 1 + k] = x[off + len - 1 - k] }
-        // the first buffer position at or after [lo] whose absolute index is even / odd
         fun from(lo: Int, even: Boolean): Int = if (((i0 + lo - off) and 1 == 0) == even) lo else lo + 1
         val hi = off + len
         if (reversible) {
-            // STEP1 X(2n) = Y(2n) - floor((Y(2n-1) + Y(2n+1) + 2) / 4), STEP2 X(2n+1) = Y(2n+1) + floor((X(2n) + X(2n+2)) / 2)
             var j = from(off - 3, true)
             while (j < hi + 3) { x[j] -= Math.floorDiv((x[j - 1] + x[j + 1] + 2f).toInt(), 4).toFloat(); j += 2 }
             j = from(off - 2, false)
@@ -794,7 +776,7 @@ object Jpx {
                     pos = t.dataEnd
                 }
                 in 0xFF30..0xFF3F -> {}
-                else -> pos += u16(d, pos)                    // TLM, PLM, PLT, COM, RGN, POC, CRG…: skipped
+                else -> pos += u16(d, pos)
             }
         }
         val s = siz ?: throw JpxException("no SIZ")

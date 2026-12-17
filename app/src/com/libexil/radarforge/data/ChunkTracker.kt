@@ -9,18 +9,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Future
 
-/**
- * Follows the newest volume of one radar chunk by chunk (unidata-nexrad-level2-chunks),
- * so new tilts appear while the radar is still scanning.
- */
 class ChunkTracker(val site: String, private val pool: ExecutorService) {
     companion object {
         val SKIP = setOf("CFP")
-        /** The last volume number seen per radar: the next search starts there (kept between launches in [store]). */
         private val lastVolume = ConcurrentHashMap<String, Int>()
         @Volatile private var store: java.io.File? = null
 
-        /** Where the volume numbers are kept between launches (read once now). */
         fun useStore(f: java.io.File) {
             store = f
             try {
@@ -41,20 +35,14 @@ class ChunkTracker(val site: String, private val pool: ExecutorService) {
             } catch (_: Exception) {}
         }
 
-        /** Waiting this long for the next volume to appear means the numbering moved on: look again. */
         const val WAIT_NEW_MS = 4 * 60_000L
-        /** No new chunk of a volume in progress for this long: look again. */
         const val WAIT_CHUNK_MS = 8 * 60_000L
 
-        /**
-         * Downloads [chunks] (one volume, in order) a few at a time and decodes them; null when [isCurrent]
-         * turns false or a chunk can't be had.
-         */
         fun downloadVolume(site: String, chunks: List<S3.Chunk>, pool: ExecutorService, isCurrent: () -> Boolean,
                            keep: Set<String>? = null, enough: ((SweepBuilder) -> Boolean)? = null): Volume? {
             if (chunks.isEmpty()) return null
             val b = SweepBuilder(SKIP, keep)
-            val window = 6                                   // ahead of the one being decoded (stops early cheaply)
+            val window = 6
             val futures = arrayOfNulls<Future<ByteArray>>(chunks.size)
             fun submit(i: Int) {
                 if (i < chunks.size && futures[i] == null)
@@ -87,7 +75,6 @@ class ChunkTracker(val site: String, private val pool: ExecutorService) {
     private var complete = false
     private var lastComplete = -1
 
-    /** The volume number being followed (null until found). */
     @Volatile var currentVolume: Int? = null
         private set
 
@@ -108,15 +95,13 @@ class ChunkTracker(val site: String, private val pool: ExecutorService) {
         return n
     }
 
-    /** Returns the updated live volume when new chunks arrived, else null. One poll at a time. */
     @Synchronized
     fun poll(isCurrent: () -> Boolean): Volume? {
         val waited = System.currentTimeMillis() - lastProgress
-        // the next volume never showed up (a skipped number, a restart) or a volume stalled: look again
         val stale = waited > (if (stamp == null) WAIT_NEW_MS else WAIT_CHUNK_MS)
         if (volume == null || stale) {
             var n = find() ?: return null
-            if (n == lastComplete) n = S3.nextVolume(n)                // finished already: wait for the one after
+            if (n == lastComplete) n = S3.nextVolume(n)
             if (n != volume || volume == null) {
                 RfLog.i("$site live volume number $n")
                 start(n)
@@ -134,7 +119,6 @@ class ChunkTracker(val site: String, private val pool: ExecutorService) {
             start(vol)
             stamp = chunks[0].stamp
         }
-        // the contiguous run of new chunks, downloaded side by side but added in order
         val todo = ArrayList<S3.Chunk>()
         var expect = nextChunk
         for (c in chunks) {

@@ -2,7 +2,6 @@ package com.libexil.radarforge.core
 
 import java.util.Locale
 
-/** Learn mode: plain-language notes about the values under the cross-hair, and the radar guide (as on the desktop app). */
 object Learn {
     private const val KTS = 1.943844f
     private const val TDS_REF = 35f
@@ -49,10 +48,6 @@ object Learn {
             "low-level rotation. The inspector shows the beam height.",
     )
 
-    /**
-     * Notes about the values at one spot. [values]: product -> value (product units: dBZ, m/s, dB, CC),
-     * missing products left out. [beamFt]: beam height above the radar in feet.
-     */
     fun explain(values: Map<Product, Float>, beamFt: Double? = null, ptype: Int? = null, tempF: Float? = null): List<String> {
         fun v(p: Product) = values[p]?.takeIf { it.isFinite() }
         val notes = ArrayList<String>()

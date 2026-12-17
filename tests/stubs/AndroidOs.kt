@@ -1,4 +1,3 @@
-// Minimal stand-ins for the Android classes DataManager uses, so it runs on the JVM in tests.
 package android.os
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture

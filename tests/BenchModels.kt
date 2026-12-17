@@ -3,7 +3,6 @@ package com.libexil.radarforge.tests
 import com.libexil.radarforge.core.*
 import java.io.File
 
-/** Times the phone's model map steps (compute, resample, colours, contours) per field after JIT warm-up. */
 fun main(args: Array<String>) {
     val dir = File(args[0]); val fields = args[1].split(",")
     Models.cacheDir = null

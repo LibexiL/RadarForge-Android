@@ -25,12 +25,6 @@ import java.io.File
 import java.io.IOException
 import java.util.Locale
 
-/**
- * Keeps RadarForge up to date from its GitHub releases: looks for a newer version about once a day,
- * offers it, downloads the APK and hands it to Android's package installer (which asks the user to
- * confirm). Updates install over the old version only when both are signed with the same key – the
- * GitHub builds all are.
- */
 object Updater {
     private const val ACTION_STATUS = "com.libexil.radarforge.UPDATE_STATUS"
     private const val CHECK_EVERY_MS = 20L * 3600_000L
@@ -47,7 +41,6 @@ object Updater {
     private fun dir(ctx: Context) = File(ctx.cacheDir, "updates")
 
     // ------------------------------------------------------------------ checking
-    /** From onResume: a daily look for a new version, and an install waiting for permission. */
     fun onResume(a: MainActivity) {
         waitingForPermission?.let { f ->
             if (canInstall(a)) { waitingForPermission = null; install(a, f) }
@@ -57,7 +50,6 @@ object Updater {
         main.postDelayed({ if (!a.isDestroyed) check(a, manual = false) }, 5_000)
     }
 
-    /** Looks for a new version; [manual]: the user asked, so say what was found either way. */
     fun check(a: MainActivity, manual: Boolean) {
         if (checking) return
         if (downloading != null) { if (manual) a.toast("The update is downloading…"); return }
@@ -66,7 +58,7 @@ object Updater {
         Thread({
             var rel: Release? = null
             var err: String? = null
-            var reached = true          // GitHub answered (even "no releases"): no need to ask again today
+            var reached = true
             try {
                 rel = Releases.parse(Net.getText(Releases.LATEST_URL, accept = "application/vnd.github+json", attempts = 2))
                 if (rel == null) err = "no published version found"
@@ -96,7 +88,6 @@ object Updater {
         }, "update-check").apply { isDaemon = true }.start()
     }
 
-    /** Waits (up to about two minutes) for the user to close whatever sheet is open. */
     private fun offerWhenFree(a: MainActivity, rel: Release, tries: Int) {
         if (a.isDestroyed) return
         if (!a.sheets.isOpen) offer(a, rel)
@@ -213,7 +204,6 @@ object Updater {
         if (!part.renameTo(out)) throw IOException("couldn't save the download")
     }
 
-    /** The file is RadarForge, and newer than what's installed. */
     private fun verify(ctx: Context, f: File, rel: Release) {
         val info = ctx.packageManager.getPackageArchiveInfo(f.path, 0) ?: throw IOException("the file isn't a readable app")
         if (info.packageName != ctx.packageName) throw IOException("the file is a different app (${info.packageName})")
@@ -221,7 +211,6 @@ object Updater {
         if (!Releases.isNewer(ver, installed(ctx))) throw IOException("the file is version $ver, not newer than ${installed(ctx)}")
     }
 
-    /** Removes downloads left over from earlier updates. */
     private fun cleanOld(ctx: Context) {
         if (downloading != null || waitingForPermission != null) return
         dir(ctx).listFiles()?.forEach { it.delete() }
@@ -299,7 +288,7 @@ object Updater {
                         try { ctx.startActivity(confirm) } catch (e: Exception) { RfLog.e("couldn't show the install prompt", e) }
                     }
                 }
-                PackageInstaller.STATUS_SUCCESS -> Unit      // (this process is replaced by the new version)
+                PackageInstaller.STATUS_SUCCESS -> Unit
                 else -> {
                     val text = when (status) {
                         PackageInstaller.STATUS_FAILURE_ABORTED -> "Update cancelled"

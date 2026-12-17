@@ -1,9 +1,5 @@
 package com.libexil.radarforge.core
 
-/**
- * Small JSON parser: objects -> Map<String, Any?>, arrays -> List<Any?>,
- * numbers -> Double, plus String / Boolean / null.
- */
 object Json {
     class Error(msg: String) : RuntimeException(msg)
 

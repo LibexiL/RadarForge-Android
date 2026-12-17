@@ -1,10 +1,9 @@
 package com.libexil.radarforge.core
 
-/** NWS warnings and watches from api.weather.gov (GeoJSON). */
 class Alert(
     val id: String,
     val event: String,
-    val variant: String,              // warning-line code: TOR, TORR, TORP, TORE, SVR, SVRC, SVRD, FFW...
+    val variant: String,
     val style: Alerts.Style,
     val rings: List<FloatArray>,      // lon,lat pairs
     val sentMs: Long,
@@ -15,11 +14,8 @@ class Alert(
     val area: String,
     val office: String,
     val tags: List<String>,
-    /** The same for every update of one warning: VTEC office.phenomenon.significance.number (else the id). */
     val trackKey: String = id,
-    /** VTEC action: NEW, CON, EXT, EXA, EXB, UPG, CAN, EXP... ("" when there's none). */
     val action: String = "",
-    /** When this polygon applies (an update can shrink a warning: Iowa State's archive has one piece per polygon). */
     val validFromMs: Long = sentMs,
     val validToMs: Long = expiresMs,
 ) {
@@ -37,7 +33,6 @@ class Alert(
     }
 
     val isWatch: Boolean get() = event.endsWith("Watch")
-    /** Winter, cold and tropical alerts cover whole counties / zones: shaded rather than outlined. */
     val isArea: Boolean get() = event in Alerts.AREA_EVENTS
     val variantLabel: String get() = Alerts.VARIANTS[variant]?.label ?: event
 
@@ -61,15 +56,10 @@ class Alert(
 }
 
 object Alerts {
-    /** colour as 0xAARRGGBB, outline width in dp, fill alpha 0-255, priority (higher drawn on top). */
     class Style(val color: Int, val width: Float, val fillAlpha: Int, val priority: Int)
 
     private fun rgb(r: Int, g: Int, b: Int) = (0xff shl 24) or (r shl 16) or (g shl 8) or b
 
-    /**
-     * Default outline colours: the National Weather Service hazard map colours (weather.gov/help-map).
-     * Emergencies have no NWS colour of their own, so they use the warning's colour, drawn thicker.
-     */
     val NWS_COLORS: Map<String, Int> = linkedMapOf(
         "Tornado Emergency" to rgb(0xff, 0x00, 0x00),
         "Tornado Warning" to rgb(0xff, 0x00, 0x00),
@@ -83,7 +73,6 @@ object Alerts {
         "Special Weather Statement" to rgb(0xff, 0xe4, 0xb5),
         "Tornado Watch" to rgb(0xff, 0xff, 0x00),
         "Severe Thunderstorm Watch" to rgb(0xdb, 0x70, 0x93),
-        // (1.7) winter, cold and tropical: whole counties / zones, shaded
         "Hurricane Warning" to rgb(0xdc, 0x14, 0x3c),
         "Storm Surge Warning" to rgb(0xb5, 0x24, 0xf7),
         "Tropical Storm Warning" to rgb(0xb2, 0x22, 0x22),
@@ -112,9 +101,7 @@ object Alerts {
     /** Issued for whole counties / zones and shaded rather than outlined. */
     val AREA_EVENTS: Set<String> = (WINTER_EVENTS + TROPICAL_EVENTS).toSet()
 
-    /** How one warning line is drawn: colour (0xAARRGGBB), width (dp) and kind. */
     class Line(val color: Int, val width: Float, val kind: String) {
-        /** Width of the black centre stripe ("center" / "double"), as a share of the width. */
         val innerShare: Float get() = when (kind) { "center" -> 0.25f; "double" -> 0.46f; else -> 0f }
     }
 
@@ -122,11 +109,6 @@ object Alerts {
 
     val KINDS = listOf("solid", "center", "double")
 
-    /**
-     * Warning lines: every warning type and threat level has a code and its own line. Defaults
-     * use the NWS colours; the NWS has no separate colours for threat levels, so those are told
-     * apart by the line style.
-     */
     val VARIANTS: Map<String, Variant> = listOf(
         Variant("TORE", "Tornado Emergency", "Tornado – Emergency", Line(rgb(0xff, 0, 0), 6.0f, "double"), 14f),
         Variant("TORP", "Tornado Warning", "Tornado – PDS", Line(rgb(0xff, 0, 0), 4.0f, "center"), 13f),
@@ -175,7 +157,6 @@ object Alerts {
         "Winter Storm Watch" to "WSA", "Freezing Rain Advisory" to "ZRY", "Winter Weather Advisory" to "WWY",
         "Extreme Cold Watch" to "ECA", "Cold Weather Advisory" to "CWY", "Freeze Warning" to "FZW", "Frost Advisory" to "FRY")
 
-    /** "Classic colours" preset: green flash flood, yellow severe, magenta reported/PDS/emergency tornado. */
     val CLASSIC_PRESET: Map<String, Line> = mapOf(
         "SQW" to Line(rgb(0x80, 0x80, 0xff), 2.5f, "solid"), "SMW" to Line(rgb(0, 0xe0, 0xe0), 2.0f, "solid"),
         "FFW" to Line(rgb(0, 0xff, 0), 2.5f, "solid"), "FFWC" to Line(rgb(0, 0xff, 0), 3.5f, "solid"),
@@ -229,7 +210,7 @@ object Alerts {
     fun group(event: String): String = when {
         event in WINTER_EVENTS -> "winter"
         event in TROPICAL_EVENTS -> "tropical"
-        event.endsWith("Watch") -> "watch"            // first: "Tornado Watch" also starts with "Tornado W"
+        event.endsWith("Watch") -> "watch"
         event == "Tornado Warning" || event == "Tornado Emergency" -> "tornado"
         event == "Severe Thunderstorm Warning" -> "severe"
         event.startsWith("Flash Flood") -> "flood"
@@ -238,7 +219,6 @@ object Alerts {
 
     const val URL_ALL = "https://api.weather.gov/alerts/active?status=actual"
 
-    /** The warnings that can't wait: checked on their own every few seconds (a small download). */
     val URGENT_EVENTS = listOf("Tornado Warning", "Severe Thunderstorm Warning", "Flash Flood Warning",
         "Extreme Wind Warning", "Special Marine Warning", "Snow Squall Warning", "Dust Storm Warning",
         "Tornado Watch", "Severe Thunderstorm Watch")
@@ -247,11 +227,8 @@ object Alerts {
         get() = "https://api.weather.gov/alerts/active?status=actual&event=" +
             URGENT_EVENTS.joinToString(",") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
 
-    /** Iowa State's live storm-based warnings: it reads the NWS text feed directly, so a new warning is often
-     *  there a minute or more before api.weather.gov lists it. */
     private val IEM_SBW_PHENOMENA = setOf("TO", "SV", "FF", "MA", "EW", "SQ", "DS")
 
-    /** The storm-based warnings in force now from Iowa State (one per warning: its newest polygon). */
     fun iemActive(json: String, nowMs: Long = System.currentTimeMillis()): List<Alert> {
         val newest = HashMap<String, Alert>()
         for (a in parseIem(json)) {
@@ -272,9 +249,6 @@ object Alerts {
         Alert(id, event, variant, STYLES[event] ?: style, rings, sentMs, expiresMs, headline, description, instruction,
             area, office, tags, trackKey, action, validFromMs, validToMs)
 
-    /** One list from the live sources: the urgent warnings from the quick check when it is newer than the full
-     *  list; a warning Iowa State has that the NWS service doesn't list yet is added, and one Iowa State shows
-     *  upgraded (a tornado warning becoming observed) takes the higher threat until the NWS catches up. */
     fun merge(full: List<Alert>, fast: List<Alert>?, fastNewer: Boolean, iem: List<Alert>): List<Alert> {
         val out = ArrayList<Alert>()
         if (fast != null && fastNewer) {
@@ -299,15 +273,10 @@ object Alerts {
         return out
     }
 
-    /** Active alerts of the kinds drawn (filtering on the server keeps the download small). */
     val URL: String
         get() = "https://api.weather.gov/alerts/active?status=actual&event=" +
             STYLES.keys.filter { !it.endsWith("Emergency") }.joinToString(",") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
 
-    /**
-     * Parses the alerts feed. [countyRings] gives county outlines (lon,lat) by 5-digit
-     * FIPS, used for watches, which the feed sends without a polygon.
-     */
     fun parse(json: String, countyRings: (Int) -> List<FloatArray> = { emptyList() }): List<Alert> {
         val root = Json.parse(json).obj()
         val out = ArrayList<Alert>()
@@ -377,12 +346,9 @@ object Alerts {
         "SQ.W" to "Snow Squall Warning", "DS.W" to "Dust Storm Warning", "TO.A" to "Tornado Watch",
         "SV.A" to "Severe Thunderstorm Watch")
 
-    /** The address of every warning polygon in force between two times (Iowa State's archive). */
     fun historyUrl(fromMs: Long, toMs: Long): String =
         "$IEM_SBW?sts=${Time.isoMinute(fromMs)}&ets=${Time.isoMinute(toMs)}"
 
-    /** A warning's identity whatever the source: "OUN.TO.W.42" from "KOUN.TO.W.0042" (NWS) or "OUN.TO.W.42"
-     *  (Iowa State). Watches are numbered nationally, so the office is left out for them. */
     fun eventKey(key: String): String {
         val p = key.split(".")
         if (p.size < 4) return key
@@ -391,7 +357,6 @@ object Alerts {
         return "$office.${p[1]}.${p[2]}.$n"
     }
 
-    /** Iowa State's sbw.geojson: one Alert per polygon piece, each with the time it applied. */
     fun parseIem(json: String): List<Alert> {
         val out = ArrayList<Alert>()
         for (f in Json.parse(json).obj()["features"].arr()) {
@@ -425,7 +390,7 @@ object Alerts {
             val expire = Time.parseIso(p["expire"].str())
             val begin = Time.parseIso(p["polygon_begin"].str()).takeIf { it > 0 } ?: issue
             var end = Time.parseIso(p["polygon_end"].str())
-            if (end <= begin) end = expire          // (the archive has the odd polygon that ends before it begins)
+            if (end <= begin) end = expire
             val tags = ArrayList<String>()
             p["tornadotag"].str().takeIf { it.isNotBlank() }?.let { tags.add(it) }
             p["damagetag"].str().takeIf { it.isNotBlank() }?.let { tags.add("$it damage threat") }
@@ -444,8 +409,6 @@ object Alerts {
         return out
     }
 
-    /** The warnings in force at [t]: the archive's polygons of that time, plus live ones already in force then
-     *  that the archive (a few minutes behind) doesn't have yet. */
     fun at(t: Long, live: List<Alert>, history: List<Alert>): List<Alert> {
         val out = ArrayList<Alert>()
         val seen = HashSet<String>()
@@ -459,7 +422,6 @@ object Alerts {
         return out
     }
 
-    /** "/O.CON.KOUN.TO.W.0042.261001T2130Z-261001T2200Z/" -> action, office, phenomenon, significance, number */
     private val VTEC = Regex("""/[OTEX]\.([A-Z]{3})\.([A-Z]{4})\.([A-Z]{2})\.([A-Z])\.(\d{4})\.""")
 
     private fun ring(coords: Any?): FloatArray {

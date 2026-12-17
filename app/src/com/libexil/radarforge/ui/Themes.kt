@@ -1,10 +1,5 @@
 package com.libexil.radarforge.ui
 
-/**
- * App themes: interface and map colours. The built-in themes are the desktop app's six
- * (same names and colours), so both versions can look the same.
- * Colours are written like the desktop theme files: "#rrggbb" or "#rrggbbaa".
- */
 class Theme(val name: String, val dark: Boolean, val ui: Map<String, String>, val map: Map<String, String>) {
     fun color(key: String): Int = Themes.parse(ui[key] ?: map[key] ?: Themes.DEFAULT.ui[key] ?: Themes.DEFAULT.map.getValue(key))
 }
@@ -27,7 +22,7 @@ object Themes {
             map = mapOf("map_bg" to "#05070d", "map_gap" to "#121724", "counties" to "#5a6478dc", "states" to "#d8e0f0",
                 "countries" to "#c8d2e6", "roads" to "#b4505ae6", "label_bg" to "#0a0f1cc8", "active_border" to "#4c8dff",
                 "panel_border" to "#2d3850", "site_88d" to "#2f8f9d")),
-        Theme("GR Classic", true,
+        Theme("Graphite", true,
             ui = mapOf("window" to "#2d2d2d", "panel" to "#232323", "alt" to "#2b2b2b", "header" to "#262626", "button" to "#3a3a3a",
                 "border" to "#474747", "text" to "#e6e6e6", "dim" to "#9a9a9a", "accent" to "#3a78c8", "accent_text" to "#ffffff"),
             map = mapOf("map_bg" to "#000000", "map_gap" to "#262626", "states" to "#ffffff", "countries" to "#ffffff",
@@ -59,7 +54,6 @@ object Themes {
 
     const val LIGHT_THEME = "Daylight"
 
-    /** Accent colours to pick from (0 = the theme's own). */
     val ACCENTS: List<Pair<Int, String>> = listOf(
         0 to "Theme", 0xff3c6ec8.toInt() to "Blue", 0xff13898a.toInt() to "Teal", 0xff2e9157.toInt() to "Green",
         0xffc25a14.toInt() to "Orange", 0xffcc3b2f.toInt() to "Red", 0xff8e5bd6.toInt() to "Purple",
@@ -69,12 +63,13 @@ object Themes {
     /** Map label sizes (multipliers). */
     val TEXT_SIZES: List<Pair<Float, String>> = listOf(0.85f to "Small", 1f to "Normal", 1.2f to "Large", 1.4f to "Larger")
 
-    fun byName(name: String): Theme = BUILTIN.firstOrNull { it.name == name } ?: DEFAULT
+    private val RENAMED = mapOf("GR Classic" to "Graphite")
 
-    /**
-     * The theme to use: [chosen], or – when following the phone's dark mode – Daylight in light mode
-     * (and the chosen dark theme, or RadarForge Dark, in dark mode).
-     */
+    fun byName(name: String): Theme {
+        val n = RENAMED[name] ?: name
+        return BUILTIN.firstOrNull { it.name == n } ?: DEFAULT
+    }
+
     fun resolve(chosen: String, followSystem: Boolean, systemDark: Boolean): Theme {
         val t = byName(chosen)
         if (!followSystem) return t
@@ -95,7 +90,6 @@ object Themes {
         return 0.299 * r + 0.587 * g + 0.114 * b
     }
 
-    /** WCAG contrast ratio of two opaque colours (1..21). */
     fun contrast(a: Int, b: Int): Double {
         fun lin(ch: Int): Double { val x = ch / 255.0; return if (x <= 0.03928) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4) }
         fun rel(c: Int) = 0.2126 * lin((c shr 16) and 0xff) + 0.7152 * lin((c shr 8) and 0xff) + 0.0722 * lin(c and 0xff)
@@ -103,7 +97,6 @@ object Themes {
         return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
     }
 
-    /** Mixes [a] toward [b] by [t] (0..1), opaque. */
     fun mix(a: Int, b: Int, t: Float): Int {
         fun ch(s: Int) = (((a shr s) and 0xff) * (1 - t) + ((b shr s) and 0xff) * t).toInt().coerceIn(0, 255)
         return (0xff shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
@@ -111,14 +104,12 @@ object Themes {
 
     fun withAlpha(c: Int, a: Int) = (a shl 24) or (c and 0xffffff)
 
-    /** Sets every colour in [C] from [t], with [accent] (0 = the theme's) replacing its accent. */
     fun apply(t: Theme, accent: Int = 0) {
         C.themeName = t.name
         C.dark = t.dark
         C.window = t.color("window"); C.panel = t.color("panel"); C.alt = t.color("alt"); C.header = t.color("header")
         C.button = t.color("button"); C.border = t.color("border"); C.text = t.color("text"); C.dim = t.color("dim")
         C.accent = if (accent != 0) accent or 0xff000000.toInt() else t.color("accent")
-        // white text on the accent unless it's too light for it (gold)
         C.accentText = if (accent != 0) (if (contrast(C.accent, 0xffffffff.toInt()) >= 3.5) 0xffffffff.toInt() else 0xff000000.toInt()) else t.color("accent_text")
         C.mapBg = t.color("map_bg"); C.mapGap = t.color("map_gap"); C.states = t.color("states"); C.countries = t.color("countries")
         C.counties = t.color("counties"); C.roads = t.color("roads"); C.roads2 = t.color("roads2"); C.lakes = t.color("lakes")
@@ -137,10 +128,6 @@ object Themes {
         C.location = if (t.dark) 0xff4aa3ff.toInt() else 0xff1f6fe0.toInt()
     }
 
-    /**
-     * Text colour that stays readable on the sheet background (warning colours on the panel): mixed toward
-     * white on dark themes, or black on light ones, just enough to reach a 3.5:1 contrast.
-     */
     fun readable(c: Int): Int {
         val opaque = c or 0xff000000.toInt()
         val toward = if (C.dark) 0xffffffff.toInt() else 0xff000000.toInt()

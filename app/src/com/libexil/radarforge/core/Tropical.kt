@@ -10,12 +10,6 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * Hurricanes, like the desktop app (radarforge/features/tropical.py): active storms from the National Hurricane
- * Center (position, forecast cone and track, wind field, coastal watches / warnings), the tropical weather outlook,
- * model tracks (ATCF a-decks), past storms (HURDAT2 and this season's b-decks), when a storm's winds would reach a
- * place, and NDBC buoys.
- */
 object Tropical {
     const val CURRENT_URL = "https://www.nhc.noaa.gov/CurrentStorms.json"
     const val MAPSERVER = "https://mapservices.weather.noaa.gov/tropical/rest/services/tropical/NHC_tropical_weather/MapServer"
@@ -122,7 +116,6 @@ object Tropical {
         return out
     }
 
-    /** Lines / outer rings of a GeoJSON geometry (lon, lat pairs). */
     fun geoRings(geom: Any?): List<Ring> {
         val g = geom.obj()
         val c = g["coordinates"].arr()
@@ -141,7 +134,6 @@ object Tropical {
         }
     }
 
-    /** "15/1200" (day / HHMM, in the advisory's month) -> ms. */
     fun validFrom(advMs: Long, text: String?): Long? {
         val m = Regex("""\s*(\d{1,2})/(\d{2})(\d{2})""").find(text ?: "") ?: return null
         if (advMs <= 0) return null
@@ -194,7 +186,6 @@ object Tropical {
         return out
     }
 
-    /** Finds the MapServer layer numbers by name ("AT1 Forecast Cone") and queries them as GeoJSON. */
     class NhcService(private val get: (String) -> String) {
         private var layers: Map<String, Int> = emptyMap()
         private var at = 0L
@@ -234,7 +225,6 @@ object Tropical {
         st.loadedMs = System.currentTimeMillis()
     }
 
-    /** Coastal watch / warning lines: colour, width (dp), name. */
     val WARN_STYLE = mapOf("HWR" to Triple(rgb(255, 0, 0), 6f, "Hurricane warning"), "HWA" to Triple(rgb(255, 127, 127), 6f, "Hurricane watch"),
         "TWR" to Triple(rgb(0, 77, 168), 4f, "Tropical storm warning"), "TWA" to Triple(rgb(255, 255, 0), 4f, "Tropical storm watch"))
 
@@ -279,7 +269,6 @@ object Tropical {
         "UKXI" to rgb(255, 220, 60), "UKM" to rgb(255, 220, 60), "EMXI" to rgb(255, 80, 200), "EMX" to rgb(255, 80, 200),
         "TVCN" to rgb(240, 240, 140), "IVCN" to rgb(240, 240, 140), "CLP5" to rgb(160, 160, 160), "XTRP" to rgb(160, 160, 160),
         "AEMN" to rgb(110, 180, 255), "AEMI" to rgb(110, 180, 255))
-    /** The aids drawn by default (the rest are early-cycle copies, ensembles and statistical tracks). */
     val MAIN_AIDS = setOf("OFCL", "AVNI", "AVNO", "HFAI", "HFBI", "HWFI", "CMCI", "EMXI", "UKXI", "NVGI", "TVCN", "IVCN", "AEMI", "XTRP")
 
     /** "254N" / "0885W" -> degrees. */
@@ -292,7 +281,6 @@ object Tropical {
 
     class Aid(val tech: String, val cycleMs: Long, val points: List<TrackPoint>)
 
-    /** ATCF a-deck lines -> each tech's newest cycle (techs more than 12 h behind the newest are dropped). */
     fun parseAdeck(text: String, techs: Set<String>? = null): List<Aid> {
         val by = HashMap<String, HashMap<Long, java.util.TreeMap<Int, TrackPoint>>>()
         val f10 = Models.fmt("yyyyMMddHH")
@@ -392,12 +380,10 @@ object Tropical {
     fun bdeckNames(html: String, basin: String, year: Int): List<String> =
         Regex("""b(${basin.lowercase()}\d\d$year)\.dat""").findAll(html).map { it.groupValues[1] }.toSortedSet().toList()
 
-    /** Storms whose track came within [km] of a point (since [minYear]), newest first, with the closest distance. */
     fun tracksNear(storms: List<PastStorm>, lat: Double, lon: Double, km: Double = 150.0, minYear: Int = 1950): List<Pair<PastStorm, Double>> {
         val out = ArrayList<Pair<PastStorm, Double>>()
         for (s in storms) {
             if (s.year < minYear) continue
-            // a quick box test first: HURDAT2 has thousands of storms
             val dLat = km / 111.0
             if (s.points.none { Math.abs(it.lat - lat) <= dLat + 1 }) continue
             val best = s.points.minOfOrNull { distanceKm(lat, lon, it.lat, it.lon) } ?: continue
@@ -428,7 +414,6 @@ object Tropical {
 
     private fun quadrant(b: Double) = if (b < 90) "ne" else if (b < 180) "se" else if (b < 270) "sw" else "nw"
 
-    /** Radius (km) of [kt] winds in a quadrant at time [t], linear between forecast times (null outside them). */
     fun radiusAt(radii: List<Radii>, t: Long, kt: Int, quad: String): Double? {
         val rows = radii.filter { it.kt == kt && it.validMs > 0 }.sortedBy { it.validMs }
         if (rows.isEmpty()) return null
@@ -447,7 +432,6 @@ object Tropical {
     class Arrival(val closestMs: Long, val closestKm: Double, val closestWind: Double?, val closestDir: Double,
                   val tsArrive: Long?, val tsLeave: Long?, val huArrive: Long?)
 
-    /** Closest approach and tropical-storm / hurricane-force wind arrival at a point, from the official forecast. */
     fun arrival(st: Storm, lat: Double, lon: Double): Arrival? {
         val pts = st.forecast.ifEmpty { listOf(TrackPoint(st.updatedMs, st.lat, st.lon, st.wind, tau = 0)) }
         val track = interpolateTrack(pts)

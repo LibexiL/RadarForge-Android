@@ -3,13 +3,6 @@ package com.libexil.radarforge.core
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/**
- * Map outlines and cities (assets/basemap.bin, made by tools/build_assets.py).
- *
- * Format (little endian): "RFMAP1" u16 layerCount, then per layer:
- *   u8 nameLen, name, u32 nLines, u32 nPts, i32 starts[nLines], i32 extra[nLines], f32 lonlat[2*nPts]
- * then cities: u32 n, f32 lat[n], f32 lon[n], i32 pop[n], (u8 len, utf8 name) * n
- */
 class Basemap(val layers: Map<String, Layer>, val cities: Cities) {
 
     class Layer(val name: String, val starts: IntArray, val extra: IntArray, val pts: FloatArray) {
@@ -17,7 +10,6 @@ class Basemap(val layers: Map<String, Layer>, val cities: Cities) {
         val nPoints: Int get() = pts.size / 2
         fun lineEnd(i: Int): Int = if (i + 1 < starts.size) starts[i + 1] else nPoints
 
-        // per-line bounding boxes (lon/lat), for skipping far-away lines quickly
         val box: FloatArray by lazy {
             val b = FloatArray(nLines * 4)
             for (i in 0 until nLines) {
@@ -41,7 +33,6 @@ class Basemap(val layers: Map<String, Layer>, val cities: Cities) {
         m
     }
 
-    /** County outline rings (lon,lat) for a 5-digit FIPS code. */
     fun countyRings(fips: Int): List<FloatArray> {
         val l = layers["counties"] ?: return emptyList()
         return countyIndex[fips].orEmpty().map { i -> l.pts.copyOfRange(2 * l.starts[i], 2 * l.lineEnd(i)) }
@@ -77,11 +68,6 @@ class Basemap(val layers: Map<String, Layer>, val cities: Cities) {
     }
 }
 
-/**
- * A map layer projected around one radar: x,y km pairs with a separator point
- * (SEP, SEP) after each line, grouped in chunks with bounding boxes so only the
- * visible part is drawn.
- */
 class ProjectedLayer(val pts: FloatArray, val chunks: List<Chunk>) {
     class Chunk(val first: Int, val count: Int, val minX: Float, val minY: Float, val maxX: Float, val maxY: Float)
 
@@ -95,7 +81,6 @@ class ProjectedLayer(val pts: FloatArray, val chunks: List<Chunk>) {
             var total = 0
             val cosLat = Math.cos(Math.toRadians(proj.lat0))
             for (i in 0 until layer.nLines) {
-                // distance from the radar to the nearest point of the line's box (flat-earth estimate)
                 val lon = proj.lon0.coerceIn(box[4 * i].toDouble(), box[4 * i + 2].toDouble())
                 val lat = proj.lat0.coerceIn(box[4 * i + 1].toDouble(), box[4 * i + 3].toDouble())
                 val dx = (lon - proj.lon0) * 111.2 * cosLat
@@ -130,7 +115,6 @@ class ProjectedLayer(val pts: FloatArray, val chunks: List<Chunk>) {
             return ProjectedLayer(out, chunks)
         }
 
-        /** Builds a projected layer from lon/lat rings (warnings, watch counties). */
         fun fromRings(rings: List<FloatArray>, proj: Geo.Aeqd): ProjectedLayer {
             val total = rings.sumOf { it.size / 2 + 1 }
             val out = FloatArray(total * 2)

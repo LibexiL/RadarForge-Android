@@ -5,7 +5,6 @@ import com.libexil.radarforge.RfLog
 import com.libexil.radarforge.core.ColorTable
 import java.io.File
 
-/** Built-in colour tables (assets/palettes) plus .pal files the user imported. */
 class Palettes(private val ctx: Context, private val prefs: Prefs) {
     val families = listOf("REF", "VEL", "SW", "ZDR", "CC", "PHI")
     private val dir = File(ctx.filesDir, "palettes").apply { mkdirs() }
@@ -16,7 +15,6 @@ class Palettes(private val ctx: Context, private val prefs: Prefs) {
         ColorTable.parse(text, "RadarForge $family").also { it.source = "built-in" }
     }
 
-    /** The table in use for a palette family (Winter colours swap the built-in reflectivity table). */
     fun table(family: String): ColorTable {
         val file = prefs.palette(family)
         if (family == "REF" && file.isEmpty() && prefs.winterColors) return builtin("REF_Winter")
@@ -38,14 +36,12 @@ class Palettes(private val ctx: Context, private val prefs: Prefs) {
         return builtin(family)
     }
 
-    /** Imported tables made for a family (or for no recognisable family). */
     fun imported(family: String): List<String> = dir.listFiles().orEmpty().filter { it.isFile }.mapNotNull { f ->
         val ct = try { ColorTable.parse(f.readText(), f.nameWithoutExtension) } catch (_: Exception) { return@mapNotNull null }
         val fam = ColorTable.family(ct)
         if (fam == family || fam == null) f.name else null
     }.sorted()
 
-    /** Saves an imported table; returns (family or null, file name) or throws with a readable message. */
     fun import(name: String, text: String): Pair<String?, String> {
         val ct = ColorTable.parse(text, name)
         if (ct.entries.isEmpty()) throw IllegalArgumentException("That file has no Color: lines, so it isn't a colour table.")

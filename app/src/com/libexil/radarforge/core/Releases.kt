@@ -1,9 +1,5 @@
 package com.libexil.radarforge.core
 
-/**
- * The newest RadarForge for Android on GitHub (the updater). Plain Kotlin, so it is tested on the JVM;
- * downloading and installing are in Updater.kt.
- */
 object Releases {
     const val REPO = "LibexiL/RadarForge-Android"
     const val LATEST_URL = "https://api.github.com/repos/$REPO/releases/latest"
@@ -11,7 +7,7 @@ object Releases {
 
     data class Release(
         val tag: String,
-        val version: String,        // "1.6.0" (the tag without its "v")
+        val version: String,
         val name: String,
         val notes: String,          // release notes, as plain text
         val apkUrl: String,         // "" when the release has no APK attached
@@ -20,7 +16,6 @@ object Releases {
         val publishedMs: Long,
     )
 
-    /** A GitHub "release" object; null for drafts, pre-releases or anything unreadable. */
     fun parse(json: String): Release? {
         val o = try { Json.parse(json).obj() } catch (_: Exception) { return null }
         if (o["draft"] == true || o["prerelease"] == true) return null
@@ -41,10 +36,8 @@ object Releases {
         )
     }
 
-    /** "v1.6.0" → "1.6.0", "RadarForge-Android-1.6.0" → "1.6.0"; "" if there is no version number in it. */
     fun versionOf(tag: String): String = Regex("""\d+(\.\d+)*""").find(tag)?.value ?: ""
 
-    /** Compares dotted version numbers: 1.10.0 > 1.9.2, 1.6 == 1.6.0. Anything after a "-" is ignored. */
     fun compare(a: String, b: String): Int {
         fun parts(v: String) = versionOf(v.substringBefore('-')).split('.').mapNotNull { it.toIntOrNull() }
         val x = parts(a); val y = parts(b)

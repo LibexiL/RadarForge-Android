@@ -23,7 +23,6 @@ fun registerWx() {
     Extra.all.add("map raster: resample and colour" to ::raster)
 }
 
-/** A one-sweep REF field: two rays (north, south), three gates. */
 private fun refField(): Field {
     val raw = floatArrayOf(30f, 30f, 2f, 30f, 30f, 2f)
     val codes = ByteArray(6) { Math.round(raw[it] * 2 + 66).coerceIn(2, 255).toByte() }
@@ -41,7 +40,6 @@ private fun ptype() {
     ok(Math.abs(v[0] - 130f) < 0.6f && Math.abs(v[3] - 30f) < 0.6f, "north snows, south rains: ${v[0]} ${v[3]}")
     ok(v[2].isNaN(), "below 5 dBZ: nothing")
     ok(Math.abs(Winter.ptypeField(refField(), null).values()[0] - 30f) < 0.6f, "no grid: plain reflectivity")
-    // the HRRR fields sampled onto the square: a 3 x 3 lat/lon grid around the radar, cold in the north
     val t2 = floatArrayOf(270f, 270f, 270f, 280f, 280f, 280f, 285f, 285f, 285f)
     val g = Grib2.Grid(t2, 3, 3, 40.0, -102.0, 5.0, 5.0, 0, null, 0L)
     val cs = Grib2.Grid(FloatArray(9), 3, 3, 40.0, -102.0, 5.0, 5.0, 0, null, 0L)
@@ -73,7 +71,6 @@ private fun ptypeClassify() {
 }
 
 private fun contours() {
-    // a cone: values = distance from the middle; the 10 contour is a circle of radius 10
     val w = 41; val h = 41
     val v = FloatArray(w * h) { k -> Math.hypot((k % w - 20).toDouble(), (k / w - 20).toDouble()).toFloat() }
     val lines = MapRaster.march(v, w, h, 10f)
@@ -84,7 +81,6 @@ private fun contours() {
     while (k < p.size) { worst = maxOf(worst, Math.abs(Math.hypot(p[k] - 20.0, p[k + 1] - 20.0) - 10.0)); k += 2 }
     ok(worst < 0.3, "on the circle (off by $worst)")
     ok(Math.abs(p[0] - p[p.size - 2]) < 1e-3 && Math.abs(p[1] - p[p.size - 1]) < 1e-3, "closed")
-    // the freezing line of a grid warm in the south, cold in the north
     val n = Winter.N
     val t2f = FloatArray(n * n) { 20f + 30f * (it / n) / n }            // 20 °F at the top, 50 °F at the bottom
     val g = Winter.SurfaceGrid(ByteArray(n * n), t2f, 35.0, -97.0, 0L, "t")
@@ -164,7 +160,7 @@ private fun arrival() {
     val st = Tropical.parseCurrent(CURRENT)[0]
     st.forecast = pts
     st.radii = listOf(0, 12, 24, 36).map { Tropical.Radii(it, 34, 150.0, 150.0, 120.0, 120.0, adv + it * Models.HOUR) }
-    val a = Tropical.arrival(st, 29.95, -90.07)!!                   // New Orleans
+    val a = Tropical.arrival(st, 29.95, -90.07)!!
     ok(a.closestKm < 60 && a.closestMs > adv + 20 * Models.HOUR && a.closestMs < adv + 32 * Models.HOUR, "closest ${a.closestKm} km")
     ok(a.tsArrive != null && a.tsArrive < a.closestMs, "tropical-storm winds arrive first")
     ok(Tropical.validFrom(utc("2026-09-30T21:00:00Z"), "02/0600") == utc("2026-10-02T06:00:00Z"), "into the next month")
@@ -213,7 +209,6 @@ private fun buoys() {
 }
 
 private fun raster() {
-    // a 1° lat/lon grid whose value is the latitude: resampled around Oklahoma it reads back the latitude
     val ni = 60; val nj = 40
     val g = Grib2.Grid(FloatArray(ni * nj) { k -> (50 - k / ni).toFloat() }, ni, nj, 50.0, -125.0, 1.0, 1.0, 0, null, 0L)
     val proj = Geo.Aeqd(35.0, -97.0)

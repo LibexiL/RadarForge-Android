@@ -3,7 +3,6 @@ package com.libexil.radarforge.tests
 import com.libexil.radarforge.core.*
 import java.io.File
 
-/** 1.4.0: previous scans, dealiasing, the Σ trail, learn mode, SPC day 2/3. */
 private fun ok(cond: Boolean, msg: String) {
     if (!cond) throw AssertionError(msg)
 }
@@ -25,29 +24,24 @@ private fun frames() {
     val min = 60_000L
     val base = 1_700_000_000_000L
     val f = (0 until 14).map { LoopFrame(base + it * 5 * min, 0.5f, setOf("REF", "VEL"), vol(base + it * 5 * min)) }
-    // newest shown is frame 13: the 10 before it, oldest first
     val sel = LoopSupport.select(f, 0.5f, setOf("REF"), f[13].timeMs - 30_000, 10)
     ok(sel.size == 10 && sel.first().timeMs == f[3].timeMs && sel.last().timeMs == f[12].timeMs, "10 previous: ${sel.map { (it.timeMs - base) / min }}")
     // other tilts and missing moments don't count
     ok(LoopSupport.select(f, 0.9f, setOf("REF"), Long.MAX_VALUE, 10).isEmpty(), "other tilt")
     ok(LoopSupport.select(f, 0.5f, setOf("RHO"), Long.MAX_VALUE, 10).isEmpty(), "missing moment")
     ok(LoopSupport.select(f, 0.5f, setOf("REF"), Long.MAX_VALUE, 0).isEmpty(), "none wanted")
-    // the same scan twice (live feed + archive, a few seconds apart) counts once
     val dup = f + LoopFrame(f[12].timeMs + 20_000, 0.5f, setOf("REF", "VEL"), vol(f[12].timeMs + 20_000))
     val s2 = LoopSupport.select(dup, 0.5f, setOf("REF"), Long.MAX_VALUE, 50)
     ok(s2.size == 14, "duplicate scan dropped: ${s2.size}")
-    // merge: a fresh copy replaces the old one, the list stays capped and keeps the newest of the tilt shown
     var m = emptyList<LoopFrame>()
     for (fr in f) m = LoopSupport.merge(m, fr, 12)
     ok(m.size == 12 && m.last().timeMs == f[13].timeMs && m.first().timeMs == f[2].timeMs, "merge cap: ${m.size}")
     val again = LoopSupport.merge(m, LoopFrame(f[13].timeMs + 5_000, 0.5f, setOf("REF", "VEL"), vol(0)), 12)
     ok(again.size == 12 && again.count { Math.abs(it.timeMs - f[13].timeMs) < 90_000 } == 1, "replaced, not added")
-    // frames of another tilt give way to the tilt being loaded
     val other = LoopSupport.merge(m, LoopFrame(f[13].timeMs, 1.3f, setOf("REF"), vol(0)), 12)
     ok(other.size == 12 && other.any { it.tilt == 1.3f }, "new tilt kept")
 }
 
-/** A velocity field from values (8-bit codes, 0.5 m/s steps). */
 private fun velField(values: FloatArray, nRays: Int, nGates: Int, nyq: Float): Field {
     val az = FloatArray(nRays) { it * 360f / nRays + 0.5f }
     val lo = FloatArray(nRays) { az[it] - 180f / nRays }
@@ -60,7 +54,6 @@ private fun velField(values: FloatArray, nRays: Int, nGates: Int, nyq: Float): F
 
 private fun dealiasSynthetic() {
     val nr = 360; val ng = 400; val nyq = 20f
-    // a broad flow that peaks at 34 m/s (folded once beyond 20 m/s), with a gap of no echo
     val truth = FloatArray(nr * ng)
     for (r in 0 until nr) for (g in 0 until ng) {
         val a = Math.toRadians(r.toDouble())
@@ -78,7 +71,6 @@ private fun dealiasSynthetic() {
         if (Math.abs(out[i] - truth[i]) > 0.75f) bad++
     }
     ok(bad < truth.size / 200, "unfolded: $bad gates still wrong")
-    // through a Field and back (codes)
     val f = velField(folded, nr, ng, nyq)
     val d = Dealias.field(f)!!
     ok(d.nyquist == 0f && d.variant.contains("dealiased") && d.key != f.key, "dealiased field: nyquist 0, own key")
@@ -86,7 +78,6 @@ private fun dealiasSynthetic() {
     var bad2 = 0
     for (i in truth.indices) if (!truth[i].isNaN() && Math.abs(dv[i] - truth[i]) > 0.75f) bad2++
     ok(bad2 < truth.size / 200, "field codes: $bad2 gates wrong")
-    // SRV keeps its storm motion; dealiasing works on the raw velocity
     val srv = f.withCodes(f.codes8, null, "", product = Product.SRV, stormU = 5f, stormV = 7f)
     val ds = Dealias.field(srv)!!
     ok(ds.product == Product.SRV && ds.stormU == 5f && ds.stormV == 7f, "SRV keeps storm motion")
@@ -119,7 +110,6 @@ private fun dealiasReal() {
         Math.abs((out[it] - vals[it]) / interval - Math.round((out[it] - vals[it]) / interval)) > 0.01f }
     ok(offGrid == 0, "$offGrid gates moved by a fraction of an interval")
     ok(changed in 1 until valid / 4, "changed $changed of $valid gates")
-    // neighbours agree better after unfolding (fewer jumps of more than the Nyquist velocity)
     fun jumps(a: FloatArray): Int {
         var n = 0
         for (r in 0 until f.nRays) for (g in 1 until f.nGates) {
@@ -131,7 +121,6 @@ private fun dealiasReal() {
     val before = jumps(vals); val after = jumps(out)
     ok(after < before, "jumps $before -> $after")
     println(String.format("       %d x %d gates, nyquist %.1f m/s: %.0f ms, %d gates unfolded, jumps %d -> %d", f.nRays, f.nGates, f.nyquist, ms, changed, before, after))
-    // export for comparing with the desktop app's numpy version (tools/dealias_compare.py)
     System.getenv("RF_DEALIAS_OUT")?.let { dir ->
         val d = File(dir).apply { mkdirs() }
         fun dump(a: FloatArray, name: String) {
@@ -170,14 +159,12 @@ private fun trailSynthetic() {
     ok(tv[200 * ng + 45].isNaN(), "empty stays empty")
     ok(tv[200 * ng + 5] == 20f, "background")
     ok(t123.key != f3.key && t123.variant == "trail3", "trail key")
-    // CC: lowest wins; velocity: strongest either way, keeping the sign
     fun cc(v: Float) = Field(Product.CC, "K", 0, 0, 0.5f, 1, 1, 2f, 0.25f, 300f, -60.5f, floatArrayOf(10f), floatArrayOf(9.5f), floatArrayOf(10.5f), ByteArray(1), null, 0f, 0f, 0f, true)
         .let { it.withCodes(it.encode(floatArrayOf(v)).first, null, "") }
     ok(Math.abs(Trail.combine(cc(0.98f), cc(0.62f), Trail.Rule.MIN, "t").values()[0] - 0.62f) < 0.01f, "CC minimum")
     fun vel(v: Float) = velField(FloatArray(4) { v }, 2, 2, 30f)
     ok(Trail.combine(vel(10f), vel(-25f), Trail.Rule.ABSMAX, "t").values()[0] == -25f, "velocity: strongest, sign kept")
     ok(Trail.rule(Product.CC) == Trail.Rule.MIN && Trail.rule(Product.SRV) == Trail.Rule.ABSMAX && Trail.rule(Product.REF) == Trail.Rule.MAX, "rules")
-    // SRV: storm motion is removed before comparing, and the result has none left
     val srv = vel(10f).withCodes(vel(10f).codes8, null, "", product = Product.SRV, stormU = 0f, stormV = 0f)
     val srvT = Trail.combine(srv, srv, Trail.Rule.ABSMAX, "t")
     ok(srvT.stormU == 0f && srvT.stormV == 0f && srvT.nyquist == 0f, "trail has no storm motion / nyquist")
@@ -189,7 +176,6 @@ private fun trailReal() {
     val v = Level2.read(a.readBytes())
     val t = Tilts.build(v).first()
     val ref = Field.from(Product.REF, v.site, v.startMs, t.sweep("REF")!!)!!
-    // the tilt's SAILS repeat (or the same scan) as an "older" frame
     val older = t.scans.first().sweeps["REF"]?.let { Field.from(Product.REF, v.site, v.startMs - 300_000, it) } ?: ref
     val t0 = System.nanoTime()
     val tr = Trail.combine(ref, older, Trail.Rule.MAX, "trail2")
@@ -219,7 +205,6 @@ private fun learn() {
 
 private fun spcAhead() {
     fun at(s: String) = Time.parseIso(s)
-    // 03 UTC on the 5th: the date hasn't flipped yet, so day 2 covers the 5th
     val u = Spc.outlookUrlsAhead(at("2026-10-05T03:00:00Z"), 2)
     ok(u.first().contains("day=2&valid=2026-10-05&cycle=17"), "day 2 before 06 UTC: ${u.first()}")
     ok(u.size == 8 && u.any { it.contains("valid=2026-10-04") }, "falls back a day")
@@ -238,7 +223,6 @@ private fun trimMoments() {
     ok(ts.size == 1 && Math.abs(ts[0].elevation - 0.5f) < 0.3f, "one tilt")
     ok(tr.sweeps.all { s -> s.moments.keys.all { it in setOf("REF", "VEL") } }, "only REF and VEL: ${tr.sweeps.map { it.moments.keys }}")
     ok(ts[0].sweep("REF") != null && ts[0].sweep("VEL") != null, "both kept")
-    // one sweep per moment at most (the newest scan's), not every SAILS pass or both halves of a split cut
     ok(tr.sweeps.size <= 2, "REF + VEL: ${tr.sweeps.size} sweeps kept")
     val full = Tilts.build(v)[Tilts.closest(Tilts.build(v), 0.5f)]
     ok(ts[0].sweep("REF")!!.startMs == full.sweep("REF")!!.startMs && ts[0].sweep("VEL")!!.startMs == full.sweep("VEL")!!.startMs,

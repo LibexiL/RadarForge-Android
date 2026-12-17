@@ -13,7 +13,6 @@ class Site(
 }
 
 object Sites {
-    /** WSR-88D sites (the ones with Level II data on AWS). */
     fun parse(json: String): List<Site> = Json.parse(json).arr().mapNotNull { e ->
         val o = e.obj()
         if (o["type"].str() != "wsr88d") return@mapNotNull null

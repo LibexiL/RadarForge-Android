@@ -14,11 +14,6 @@ import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.tan
 
-/**
- * A small GRIB2 reader, the same as the desktop app's: regular latitude / longitude (template 3.0) and
- * Lambert conformal (3.30) grids; simple (5.0), complex (5.2), complex with spatial differencing (5.3) and
- * PNG (5.41) and JPEG 2000 (5.40, the RAP and NAM) packing, with or without a bitmap.
- */
 object Grib2 {
     class GribException(msg: String) : Exception(msg)
 
@@ -54,7 +49,6 @@ object Grib2 {
         }
     }
 
-    /** One field: values row by row (row 0 = the file's first row), NaN where there is none. */
     class Grid(
         val values: FloatArray, val ni: Int, val nj: Int,
         val la1: Double, val lo1: Double, val di: Double, val dj: Double, val scan: Int,
@@ -95,7 +89,6 @@ object Grib2 {
 
         fun at(r: Int, c: Int): Float = values[r * ni + c]
 
-        /** The value at a point: nearest grid point, or bilinear between the four around it. */
         fun sample(lat: Double, lon: Double, bilinear: Boolean, tmp: DoubleArray = DoubleArray(2)): Float =
             sampleRc(values, tmp.also { index(lat, lon, it) }[0], tmp[1], bilinear)
 
@@ -134,7 +127,6 @@ object Grib2 {
         return if (v and top != 0L) -(v - top) else v
     }
 
-    /** Splits a file (or byte range, gzipped or not) into its messages. */
     fun messages(raw0: ByteArray): List<ByteArray> {
         val raw = if (raw0.size > 2 && raw0[0] == 0x1f.toByte() && raw0[1] == 0x8b.toByte())
             GZIPInputStream(raw0.inputStream()).readBytes() else raw0
@@ -169,10 +161,6 @@ object Grib2 {
         var glBits = 0; var order = 0; var octets = 0
     }
 
-    /**
-     * The first field of a message (or file). For a big PNG-packed lat/lon grid (MRMS) only the rows between
-     * latitudes [latN] and [latS] are kept, every [step]th row and column.
-     */
     fun decode(msg0: ByteArray, latN: Double = 90.0, latS: Double = -90.0, step: Int = 1): Grid {
         val msg = messages(msg0).firstOrNull() ?: throw GribException("not a GRIB file")
         val total = msg.size
@@ -253,7 +241,6 @@ object Grib2 {
         val band = tmpl3 == 0 && dr.tmpl == 41 && bitmap == null && scan and 0x10 == 0 && dr.nbits > 0 &&
             (step > 1 || latN < 90.0 || latS > -90.0)
         if (band) {
-            // rows run north to south unless the scan flag says otherwise
             val north = scan and 0x40 == 0
             fun rowOf(lat: Double) = if (north) (la1 - lat) / dj else (lat - la1) / dj
             val r0 = maxOf(0, Math.floor(minOf(rowOf(latN), rowOf(latS))).toInt() - 1)
@@ -356,7 +343,6 @@ object Grib2 {
         fun align() { pos = (pos + 7) / 8 * 8 }
     }
 
-    /** Templates 5.2 / 5.3 into [out] (unscaled); returns the missing-value mask (or null). */
     private fun complex(d: Drs, data: ByteArray, out: FloatArray): BooleanArray? {
         val n = d.n
         val br = Bits(data)
@@ -399,7 +385,6 @@ object Grib2 {
             }
         }
         if (d.tmpl == 3 && d.order > 0) {
-            // undo the spatial differencing over the values that aren't missing
             var idx = 0
             var f1 = 0L; var f2 = 0L
             for (i in 0 until n) {
@@ -420,17 +405,12 @@ object Grib2 {
     }
 }
 
-/** Grey PNG images (GRIB 5.41 and MRMS): decoded without Android's image classes (those squash 16 bits to 8). */
 object Png {
     class Image(val width: Int, val height: Int, val values: IntArray)
 
     /** The whole image. */
     fun decodeGray(png: ByteArray): Image = decode(png, 0, Int.MAX_VALUE, 1)
 
-    /**
-     * Rows [row0, row1) of the image, keeping every [step]th row and column (for huge MRMS grids: only the part
-     * on screen, a little coarser). values: (rows kept) x (columns kept).
-     */
     fun decode(png: ByteArray, row0: Int, row1: Int, step: Int): Image {
         if (png.size < 8 || png[1] != 'P'.code.toByte() || png[2] != 'N'.code.toByte()) throw Grib2.GribException("not a PNG")
         var pos = 8

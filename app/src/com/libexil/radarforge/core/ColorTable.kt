@@ -6,14 +6,6 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/**
- * GRLevelX-compatible colour tables (.pal): Product, Units, Scale, Offset, Step,
- * RF, Color, Color4, SolidColor, SolidColor4 (same semantics as GR2Analyst):
- *  - values below the first entry are transparent
- *  - Color blends to its optional second colour, else to the next entry
- *  - SolidColor holds until the next entry; the last entry holds to the end
- *  - data are converted with  display = data * Scale + Offset
- */
 class ColorTable(val name: String) {
     class Entry(val value: Float, val c1: IntArray, val c2: IntArray?, val solid: Boolean)
 
@@ -24,7 +16,6 @@ class ColorTable(val name: String) {
     var step: Float? = null
     var rf = intArrayOf(119, 0, 125, 255)
     val entries = ArrayList<Entry>()
-    /** Names for sections of a categorical table ("Label: 128 Snow"), shown on the legend instead of numbers. */
     val labels = ArrayList<Pair<Float, String>>()
     var source = ""          // asset or file path
 
@@ -37,14 +28,12 @@ class ColorTable(val name: String) {
             return last + maxOf(last - entries[entries.size - 2].value, 1e-6f)
         }
 
-    /** Factor applied to stored values (e.g. m/s) before the lookup. */
     fun dataScale(storageUnits: String): Float {
         scale?.let { return it }
         val u = units.uppercase().replace(" ", "")
         return UNIT_FACTORS[storageUnits]?.get(u) ?: 1f
     }
 
-    /** RGBA (0-255 each) at a display value; alpha 0 = transparent. */
     fun colorAt(v: Float, out: IntArray = IntArray(4)): IntArray {
         out.fill(0)
         if (entries.isEmpty() || v.isNaN()) return out
@@ -145,7 +134,6 @@ class ColorTable(val name: String) {
             "N0C" to "CC", "KDP" to "KDP", "N0K" to "KDP", "PHI" to "PHI", "PHIDP" to "PHI", "DP" to "PHI",
         )
 
-        /** Which palette family ("REF", "VEL", ...) a table was made for, or null. */
         fun family(ct: ColorTable): String? {
             val key = ct.product.trim().uppercase().replace(" ", "")
             FAMILY[key]?.let { return it }
