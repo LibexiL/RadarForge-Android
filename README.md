@@ -1,4 +1,6 @@
-# RadarForge for Android
+<p align="center"><img src="docs/icon.png" width="96" alt="RadarForge for Android icon"></p>
+<h1 align="center">RadarForge for Android</h1>
+<p align="center">NEXRAD weather radar for Android phones and tablets.</p>
 
 A fast, GR2Analyst-style **NEXRAD weather radar viewer for Android phones and tablets**.
 It is a separate app with its own code, built in the spirit of the
@@ -6,7 +8,7 @@ It is a separate app with its own code, built in the spirit of the
 
 Live Level II data from any of the 160 NEXRAD radars, drawn tilt by tilt while the radar is still
 scanning, with 1, 2 or 4 linked panels, loops that are ready the moment you pick a radar, NWS warnings,
-GR-style colour tables (WxVortex, Enhanced velocity and Heatseaker CC by default), dealiasing, a Σ max-value trail, and the same six themes as RadarForge for PC.
+GR-style colour tables (WxVortex, Enhanced velocity and Heatseaker CC by default), dealiasing, a Σ max-value trail, and seven themes.
 
 **100% free and open source** (MIT licence). No account, no ads, no subscription.
 
@@ -88,8 +90,8 @@ the newer `.apk` and install it over the old one. Your settings are kept either 
   `.pal` files.
 - **Map:** states, counties, highways, lakes, cities, range rings and every radar site (tap a site to
   switch to it).
-- **Themes:** RadarForge Dark, Midnight Blue, Graphite, Nord, High Contrast and Daylight – the desktop
-  app's six – for the app and the map, an accent colour, map text size, and an option to follow the
+- **Themes:** RadarForge Dark (black and bone), RadarForge Blue (the old default), Midnight Blue, Graphite, Nord,
+  High Contrast and Daylight for the app and the map, an accent colour, map text size, and an option to follow the
   phone's dark mode.
 - **Always know how fresh the data is:** a coloured dot by the radar name – green while the radar is
   scanning or the data is recent, then amber, then red.
@@ -229,3 +231,12 @@ Natural Earth, GeoNames. Radar site list derived from Supercell Wx.
 ## License
 
 RadarForge for Android is released under the [MIT License](LICENSE). Data sources keep their own terms.
+
+## More apps
+- [BexHub](https://github.com/LibexiL/ForgeHub): install and update the Windows apps
+- [RadarForge](https://github.com/LibexiL/RadarForge): weather radar for Windows and Linux
+- [SPC Helper](https://github.com/LibexiL/SPCForge): storm outlooks and watches
+- [TremorTracker](https://github.com/LibexiL/QuakeForge): earthquake alerts
+- [StarGazer](https://github.com/LibexiL/StarForge): what's worth seeing in the sky
+- [WetPaint](https://github.com/LibexiL/ThemeForge): one palette for your desktop
+- [AndroHome](https://github.com/LibexiL/AndroForge): Android launcher

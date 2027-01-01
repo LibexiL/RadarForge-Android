@@ -6,16 +6,20 @@ class Theme(val name: String, val dark: Boolean, val ui: Map<String, String>, va
 
 object Themes {
     val DEFAULT = Theme("RadarForge Dark", true,
-        ui = mapOf("window" to "#26272d", "panel" to "#1e1f24", "alt" to "#2a2b31", "header" to "#1f2025", "button" to "#303138",
-            "border" to "#3a3c45", "text" to "#e1e1e6", "dim" to "#8d909b", "accent" to "#3c6ec8", "accent_text" to "#ffffff"),
-        map = mapOf("map_bg" to "#08080c", "map_gap" to "#1f1f24", "states" to "#e1e1e1", "countries" to "#d7d7d7",
+        ui = mapOf("window" to "#131314", "panel" to "#19191b", "alt" to "#1e1e20", "header" to "#0e0e0f", "button" to "#242427",
+            "border" to "#2e2e31", "text" to "#e8e6e1", "dim" to "#a5a39e", "accent" to "#e8e6e1", "accent_text" to "#0b0b0c"),
+        map = mapOf("map_bg" to "#08080c", "map_gap" to "#0e0e0f", "states" to "#e1e1e1", "countries" to "#d7d7d7",
             "counties" to "#696969e6", "roads" to "#af4646eb", "roads2" to "#78553cdc", "lakes" to "#466eaac8",
             "city_text" to "#e1e1e1", "city_dot" to "#e6e6e6", "site_text" to "#cde6d2", "site_88d" to "#28965a",
             "site_current" to "#ffd700", "rings" to "#c8c8d796", "label_bg" to "#000000b9", "label_text" to "#f0f0f5",
-            "halo" to "#000000dc", "panel_border" to "#464650", "active_border" to "#5a8cdc"))
+            "halo" to "#000000dc", "panel_border" to "#2e2e31", "active_border" to "#e8e6e1"))
 
     val BUILTIN: List<Theme> = listOf(
         DEFAULT,
+        Theme("RadarForge Blue", true,          // the default up to 1.12
+            ui = mapOf("window" to "#26272d", "panel" to "#1e1f24", "alt" to "#2a2b31", "header" to "#1f2025", "button" to "#303138",
+                "border" to "#3a3c45", "text" to "#e1e1e6", "dim" to "#8d909b", "accent" to "#3c6ec8", "accent_text" to "#ffffff"),
+            map = mapOf("map_gap" to "#1f1f24", "panel_border" to "#464650", "active_border" to "#5a8cdc")),
         Theme("Midnight Blue", true,
             ui = mapOf("window" to "#1a2030", "panel" to "#131826", "alt" to "#1a2132", "header" to "#121724", "button" to "#232c40",
                 "border" to "#2d3850", "text" to "#dde5f3", "dim" to "#8793ab", "accent" to "#4c8dff", "accent_text" to "#ffffff"),

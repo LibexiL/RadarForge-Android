@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13.0 – 2026-12-31
+
+* **New icon**, the same as RadarForge for PC.
+* **New default theme:** RadarForge Dark is now black and bone. Radar colours, warning colours and map lines haven't changed.
+* Prefer the old look? It's still there as **RadarForge Blue** (Settings → Theme). If you'd picked another theme, nothing changes.
+
 ## 1.12.2 – 2026-12-17
 
 * The grey theme with the black map is now called **Graphite** (same colours). If you were using it, nothing changes.
